@@ -19,7 +19,6 @@ const world = {
     marks: 0,
     canUndo: false,
     hasSelection: false,
-    redaction: false,
     canvas: null,
     keysSeen: [],
     exportThrows: false,
@@ -42,7 +41,6 @@ const world = {
         this.marks = 0;
         this.canUndo = false;
         this.hasSelection = false;
-        this.redaction = false;
         this.canvas = null;
         this.keysSeen = [];
         this.exportThrows = false;
@@ -76,11 +74,6 @@ function drawAdapterModule() {
             canUndo: world.canUndo,
             hasSelection: world.hasSelection,
             getMarksCount: () => world.marks,
-            // 追補 R-4: 黒塗りがあるか（画面は「添付」を押した時点で1回だけ読む。J-A）
-            hasRedaction: () => {
-                world.log('hasRedaction');
-                return world.redaction;
-            },
             setTool: (t) => world.log('setTool:' + t),
             setColor: (c) => world.log('setColor:' + c),
             setWidth: (w) => world.log('setWidth:' + w),

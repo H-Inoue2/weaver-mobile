@@ -10,19 +10,18 @@ import {
     IMAGE_EDIT_COLORS,
     IMAGE_EDIT_DEFAULT_COLOR,
     IMAGE_EDIT_DEFAULT_WIDTH,
-    IMAGE_EDIT_REDACT_WIDTH,
     IMAGE_EDIT_WIDTHS,
     type DrawColor,
     type DrawTool,
     type DrawWidth,
 } from './constants';
-import {countMarks, hasRedaction as detectRedaction, sameDrawItems} from './rules';
+import {countMarks, sameDrawItems} from './rules';
 
 // 部品（@archireport/react-native-svg-draw 3.2.2）に触れる唯一のファイル（詳細設計 §4.6）。
 // 部品の内部仕様はここに閉じ込める。部品の型（DrawState・DrawItem）は型定義に届かない（any になる）ので、読む欄だけを自前で宣言する。
 // 部品への変更（パッチ）は patches/@archireport+react-native-svg-draw+3.2.2.patch。入口から useDrawHook を出す・撮影面の受け口・履歴の配列を直接変えない、の3点。
 
-type ItemLike = {type: string; text?: string; strokeWidth?: number};
+type ItemLike = {type: string; text?: string};
 
 type DrawHookLike = {
     drawState: {doneItems: ItemLike[]; screenStates: ItemLike[][]};
@@ -47,7 +46,6 @@ const MODE_OF_TOOL: Record<DrawTool, string> = {
     text: 'text',
     rect: 'rectangle',
     ellipse: 'ellipse',
-    redact: 'pen',
 };
 
 const isEmptyText = (item: ItemLike) => item.type === 'text' && !(item.text || '').trim();
@@ -159,109 +157,34 @@ export function useImageEditDraw() {
         }
     }, [drawState.doneItems, drawState.screenStates, dispatchDrawStates]);
 
-    // 編集中の図形があれば確定する（部品の doSnapshot の前半と同じ）
-    const commitCurrent = useCallback(() => {
+    const setTool = useCallback((tool: DrawTool | null) => {
+        if (tool) {
+            dispatchDrawStates({type: 'SET_DRAWING_MODE', drawingMode: MODE_OF_TOOL[tool]});
+            return;
+        }
+
+        // 解除: 編集中の図形があれば確定する（部品の doSnapshot の前半と同じ）
         const item = currentItem.value;
         if (item) {
             dispatchDrawStates({type: 'ADD_DONE_ITEM', item});
             currentItem.value = null;
         }
         itemIsSelected.value = false;
+        Keyboard.dismiss();
     }, [dispatchDrawStates, currentItem, itemIsSelected]);
 
-    // 道具の切替（追補 §2.3 R-1・R-2）。順序は「①編集中の図形を確定 → ②その後で色・太さを入れる」。
-    // 先に色・太さを入れると、部品は編集中の図形の色・太さを書き換える（直前の矢印が黒・24 に、黒塗りが赤・4 に化ける）。
-    // ①は、部品の drawingMode が変わる切替なら部品が行う（アダプターは確定しない）。変わらない切替（ペン⇄黒塗り）はここで確定する。
-    // ②は、道具が変わった後の effect で入れる（部品の effect は子なので、同じ描画の中で先に走る）
-    const modeRef = useRef('pen'); // 部品の drawingMode（初期値は pen）
-    const toolRef = useRef<DrawTool | null>(null);
-    const [activeTool, setActiveTool] = useState<DrawTool | null>(null);
-    const lastColor = useRef<string>(IMAGE_EDIT_COLORS[IMAGE_EDIT_DEFAULT_COLOR]); // 最後に選ばれた色・太さ（黒塗りから戻す値）
-    const lastWidth = useRef<number>(IMAGE_EDIT_WIDTHS[IMAGE_EDIT_DEFAULT_WIDTH]);
-    const redactApplied = useRef(false);
-
-    const setTool = useCallback((tool: DrawTool | null) => {
-        toolRef.current = tool;
-        if (tool) {
-            const mode = MODE_OF_TOOL[tool];
-            if (mode === modeRef.current) {
-                commitCurrent();
-            }
-            modeRef.current = mode;
-            dispatchDrawStates({type: 'SET_DRAWING_MODE', drawingMode: mode});
-        } else {
-            // 解除
-            commitCurrent();
-            Keyboard.dismiss();
-        }
-        setActiveTool(tool);
-    }, [dispatchDrawStates, commitCurrent]);
-
-    useEffect(() => {
-        if (activeTool === 'redact') {
-            color.value = IMAGE_EDIT_COLORS.black;
-            strokeWidth.value = IMAGE_EDIT_REDACT_WIDTH;
-            redactApplied.current = true;
-        } else if (redactApplied.current) {
-            color.value = lastColor.current;
-            strokeWidth.value = lastWidth.current;
-            redactApplied.current = false;
-        }
-    }, [activeTool, color, strokeWidth]);
-
-    // 黒塗りの間の見張り（追補 §2.3 R-6・§2.3.1）。黒塗りを選んでいる間に、帯以外の図形を押して選ぶと、部品は共有の色・太さをその図形の値へ書き換える。
-    // 放っておくと次の帯が細い色線になり、hasRedaction が偽になる（J-A が空振りする）。黒・24 以外になったら、①選ばれた図形を解除と同じ処理で確定 → ②黒・24 を入れ直す。
-    // 順序は R-1 と同じ（先に入れ直すと、選ばれた図形が黒・24 に化ける）。値は、反応が届いた時点の最新を読む（色と太さが別々に書かれても、揃った後の値で判定する）。
-    // 入れ直しの書き込みでもう一度反応が来るが、そのときは黒・24 なので何もしない（ループしない）。黒・24 の帯を押したときも値が変わらず、何も起きない
-    const guardRedact = useCallback(() => {
-        if (toolRef.current !== 'redact' || !redactApplied.current) {
-            return;
-        }
-        if (color.value === IMAGE_EDIT_COLORS.black && strokeWidth.value === IMAGE_EDIT_REDACT_WIDTH) {
-            return;
-        }
-        commitCurrent();
-        Keyboard.dismiss();
-        color.value = IMAGE_EDIT_COLORS.black;
-        strokeWidth.value = IMAGE_EDIT_REDACT_WIDTH;
-    }, [color, strokeWidth, commitCurrent]);
-
-    useAnimatedReaction(
-        () => `${color.value}|${strokeWidth.value}`,
-        (now, prev) => {
-            if (now !== prev) {
-                runOnJS(guardRedact)();
-            }
-        },
-        [color, strokeWidth, guardRedact],
-    );
-
-    // 黒塗りの間は黒・24 を崩さない（R-3。画面も段を出さないが、処理でも弾く）。値は覚えておく
     const setColor = useCallback((c: DrawColor) => {
-        lastColor.current = IMAGE_EDIT_COLORS[c];
-        if (toolRef.current === 'redact') {
-            return;
-        }
         color.value = IMAGE_EDIT_COLORS[c];
         onColorStrokeChange();
     }, [color, onColorStrokeChange]);
 
     const setWidth = useCallback((w: DrawWidth) => {
-        lastWidth.current = IMAGE_EDIT_WIDTHS[w];
-        if (toolRef.current === 'redact') {
-            return;
-        }
         strokeWidth.value = IMAGE_EDIT_WIDTHS[w];
         onColorStrokeChange();
     }, [strokeWidth, onColorStrokeChange]);
 
     const getMarksCount = useCallback(() => {
         return countMarks(stateRef.current.doneItems, currentItem.value);
-    }, [currentItem]);
-
-    // 黒塗りがあるか（J-A。画面は「添付」を押した時点で1回読む）
-    const hasRedaction = useCallback(() => {
-        return detectRedaction(stateRef.current.doneItems, currentItem.value);
     }, [currentItem]);
 
     // キーボードを閉じ、編集中の図形を確定し、空の文字を取り除いてから、撮影を要求する（数えない書き込みを画像に焼き込まない）
@@ -293,7 +216,6 @@ export function useImageEditDraw() {
         canUndo: drawState.screenStates.length > 1 || hasCurrent,
         hasSelection: hasCurrent,
         getMarksCount,
-        hasRedaction,
         setTool,
         setColor,
         setWidth,

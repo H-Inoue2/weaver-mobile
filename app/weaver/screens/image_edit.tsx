@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Alert, type AlertButton, PixelRatio, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Alert, PixelRatio, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import Loading from '@components/loading';
@@ -95,9 +95,6 @@ function ImageEditBody() {
     const [color, setColor] = useState<DrawColor>(IMAGE_EDIT_DEFAULT_COLOR);
     const [width, setWidth] = useState<DrawWidth>(IMAGE_EDIT_DEFAULT_WIDTH);
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-    // 「添付」を押した時点で、黒塗りがあったか（追補 §2.4 J-A）。あれば、書き出し失敗の確認から「編集せずに添付」を外す
-    const redactionRef = useRef(false);
 
     const setPhase = (next: Phase) => {
         phaseRef.current = next;
@@ -226,15 +223,14 @@ function ImageEditBody() {
                 setPhase('editing');
             }
         };
-        const buttons: AlertButton[] = [{text: tRef.current('weaver.image_edit.export_failed.retry'), onPress: retry}];
-        if (!redactionRef.current) {
-            buttons.push({text: tRef.current('weaver.image_edit.export_failed.attach_original'), onPress: attach});
-        }
-        buttons.push({text: tRef.current('weaver.image_edit.export_failed.back'), style: 'cancel', onPress: back});
         Alert.alert(
             tRef.current('weaver.image_edit.export_failed'),
             undefined,
-            buttons,
+            [
+                {text: tRef.current('weaver.image_edit.export_failed.retry'), onPress: retry},
+                {text: tRef.current('weaver.image_edit.export_failed.attach_original'), onPress: attach},
+                {text: tRef.current('weaver.image_edit.export_failed.back'), style: 'cancel', onPress: back},
+            ],
             {cancelable: true, onDismiss: back},
         );
     };
@@ -361,7 +357,6 @@ function ImageEditBody() {
             finish([session.file]);
             return;
         }
-        redactionRef.current = drawRef.current.hasRedaction();
         startExport();
     };
 
@@ -414,9 +409,8 @@ function ImageEditBody() {
         drawRef.current.setTool(next);
     };
 
-    // 黒塗りの間は色・太さを選ばせない（段も出さない。古い表示のまま押された場合は何もしない。追補 §1.3）
     const handleColor = (next: DrawColor) => {
-        if (phaseRef.current !== 'editing' || !toolRef.current || toolRef.current === 'redact') {
+        if (phaseRef.current !== 'editing' || !toolRef.current) {
             return;
         }
         setColor(next);
@@ -424,7 +418,7 @@ function ImageEditBody() {
     };
 
     const handleWidth = (next: DrawWidth) => {
-        if (phaseRef.current !== 'editing' || !toolRef.current || toolRef.current === 'redact') {
+        if (phaseRef.current !== 'editing' || !toolRef.current) {
             return;
         }
         setWidth(next);
@@ -444,9 +438,6 @@ function ImageEditBody() {
     };
 
     const editing = phase === 'editing';
-
-    // 色・太さの段の中身は、黒塗り以外の道具を選んでいる間だけ（場所は常に確保する）
-    const showStyleBars = tool !== null && tool !== 'redact';
 
     // closed も面を残す: 閉じるアニメーション（約250ms）の間に画像だけが消えて黒く見えるのを防ぐ。
     // 入力は editing のときだけ有効、書き出しの結果は exporting のときだけ受けるので、closed で二重の撮影・確定は起きない
@@ -517,12 +508,12 @@ function ImageEditBody() {
                 onSelect={handleTool}
             />
             <ColorBar
-                visible={showStyleBars}
+                visible={tool !== null}
                 color={color}
                 onSelect={handleColor}
             />
             <BottomBar
-                showWidths={showStyleBars}
+                showWidths={tool !== null}
                 width={width}
                 onSelectWidth={handleWidth}
                 attachDisabled={!editing}
