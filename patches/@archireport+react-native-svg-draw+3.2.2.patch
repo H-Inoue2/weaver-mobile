@@ -29,6 +29,88 @@ index a1469a0..ce29638 100644
 +export { default as useDrawHook } from './components/DrawCore/useDrawHook';
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
+diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
+index b927187..49e10a3 100644
+--- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
++++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
+@@ -1,14 +1,45 @@
+-import React from 'react';
++import React, { useState } from 'react';
+ import type Animated from 'react-native-reanimated';
++import { runOnJS, useAnimatedReaction } from 'react-native-reanimated';
+ import Svg, { Circle, Defs, G, Marker, Polyline, Use } from 'react-native-svg';
+-import CurrentAnimatedItem, {
+-  DoubleArrowsTextInput,
+-} from './CurrentAnimatedItem';
++import { DoubleArrowsTextInput } from './CurrentAnimatedItem';
+ import CurrentAnimatedText from './CurrentAnimatedText';
+ import Item from './Item';
+ import type { DrawItem } from '../../types';
+ import type { MarkerUnits } from 'react-native-svg/lib/typescript/elements/Marker';
+ 
++// The item being drawn is mirrored into React state and drawn with Item, like
++// the done items. The original CurrentAnimatedItem wrote SVG props straight
++// from the UI thread (useAnimatedProps), which did not reach the screen with
++// Reanimated 4.3. Text is drawn by CurrentAnimatedText, so it is not mirrored.
++const CurrentItemMirror = ({
++  currentItem,
++  hidden,
++}: {
++  currentItem: Animated.SharedValue<DrawItem | null>;
++  hidden: boolean;
++}) => {
++  const [item, setItem] = useState<DrawItem | null>(null);
++
++  useAnimatedReaction(
++    () => {
++      const value = currentItem.value;
++      return value && value.type !== 'text' ? value : null;
++    },
++    (value, previous) => {
++      if (value === null && previous === null) {
++        return;
++      }
++      runOnJS(setItem)(value);
++    }
++  );
++
++  if (hidden || !item) {
++    return null;
++  }
++  return <Item item={item} selection />;
++};
++
+ const DrawPad = ({
+   currentItem,
+   doneItems,
+@@ -16,6 +47,7 @@ const DrawPad = ({
+   onTextHeightChange,
+   addBackground = false,
+   ratioImage = 1,
++  hideCurrentItem = false,
+ }: {
+   currentItem: Animated.SharedValue<DrawItem | null>;
+   doneItems: Array<DrawItem>;
+@@ -23,6 +55,7 @@ const DrawPad = ({
+   onTextHeightChange: (height: number) => void;
+   addBackground?: boolean;
+   ratioImage?: number;
++  hideCurrentItem?: boolean;
+ }) => {
+   return (
+     <>
+@@ -102,7 +135,10 @@ const DrawPad = ({
+             <Item key={index} item={item} onPress={onPressItem(item, index)} />
+           ))}
+ 
+-          <CurrentAnimatedItem />
++          <CurrentItemMirror
++            currentItem={currentItem}
++            hidden={hideCurrentItem}
++          />
+         </G>
+       </Svg>
+       <CurrentAnimatedText
 diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx
 index 45e3005..1fd1e8a 100644
 --- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx
@@ -59,8 +141,75 @@ index 45e3005..1fd1e8a 100644
            screenStates: newScreenStates,
          };
        } else {
+diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/Item.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/Item.tsx
+index 52af7da..0e39867 100644
+--- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/Item.tsx
++++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/Item.tsx
+@@ -146,14 +146,17 @@ export const getTextValues = ({
+ export default function Item({
+   item,
+   onPress,
++  selection = false,
+ }: {
+   item: DrawItem;
+-  onPress: () => void;
++  onPress?: () => void;
++  selection?: boolean;
+ }) {
++  const marker = selection ? 'url(#selection)' : undefined;
+   switch (item.type) {
+     case 'singleHead':
+       return (
+-        <G onPress={onPress}>
++        <G onPress={onPress} markerStart={marker} markerEnd={marker}>
+           <Line
+             {...item.data}
+             fill="none"
+@@ -165,7 +168,7 @@ export default function Item({
+       );
+     case 'doubleHead':
+       return (
+-        <G onPress={onPress}>
++        <G onPress={onPress} markerStart={marker} markerEnd={marker}>
+           <Line
+             {...item.data}
+             fill="none"
+@@ -184,7 +187,7 @@ export default function Item({
+         y2: Number(item.data.y2),
+       });
+       return (
+-        <G>
++        <G markerStart={marker} markerEnd={marker}>
+           <Line
+             {...doubleArrowsProps(item, true)}
+             fill="none"
+@@ -222,6 +225,7 @@ export default function Item({
+           fill="none"
+           stroke={item.color}
+           strokeWidth={item.strokeWidth}
++          marker={marker}
+           onPress={onPress}
+         />
+       );
+@@ -232,6 +236,7 @@ export default function Item({
+           fill="none"
+           stroke={item.color}
+           strokeWidth={item.strokeWidth}
++          marker={marker}
+           onPress={onPress}
+         />
+       );
+@@ -242,6 +247,8 @@ export default function Item({
+           stroke={item.color}
+           fill="none"
+           strokeWidth={item.strokeWidth}
++          markerStart={marker}
++          markerEnd={marker}
+           onPress={onPress}
+         />
+       );
 diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
-index b3f6ad4..522967a 100644
+index b3f6ad4..41dc7e3 100644
 --- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
 +++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
 @@ -222,10 +222,14 @@ const DrawCore = ({
@@ -177,6 +326,24 @@ index b3f6ad4..522967a 100644
                      >
                        <ImageBackground source={image} style={styles.bgImage}>
                          <DrawPad
+@@ -1373,6 +1406,9 @@ const DrawCore = ({
+                           onPressItem={onPressItem}
+                           onTextHeightChange={onTextHeightChange}
+                           ratioImage={ratioImage}
++                          hideCurrentItem={
++                            snapShotRequested || newLayoutRequested
++                          }
+                         />
+                       </ImageBackground>
+                     </ViewShot>
+@@ -1394,6 +1430,7 @@ const DrawCore = ({
+                       onPressItem={onPressItem}
+                       onTextHeightChange={onTextHeightChange}
+                       ratioImage={ratioImage}
++                      hideCurrentItem={snapShotRequested || newLayoutRequested}
+                     />
+                   </ViewShot>
+                 ) : null}
 diff --git a/node_modules/@archireport/react-native-svg-draw/src/index.tsx b/node_modules/@archireport/react-native-svg-draw/src/index.tsx
 index 3e8a5b5..87d3a78 100644
 --- a/node_modules/@archireport/react-native-svg-draw/src/index.tsx
