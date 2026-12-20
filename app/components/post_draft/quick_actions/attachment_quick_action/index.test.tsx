@@ -76,7 +76,7 @@ describe('AttachmentQuickAction', () => {
             await waitFor(() => {
                 expect(mockOpenAttachmentOptions).toHaveBeenCalledWith(
                     expect.objectContaining({
-                        onUploadFiles: baseProps.onUploadFiles,
+                        onUploadFiles: expect.any(Function),
                         maxFilesReached: false,
                         canUploadFiles: true,
                         testID: 'test-attachment',
@@ -85,6 +85,16 @@ describe('AttachmentQuickAction', () => {
                     }),
                 );
             });
+
+            // 渡る関数は、画像1枚を編集画面へ振り分ける包み関数（元の参照そのものではない）。対象外の入力（画像2件）は、元の onUploadFiles へ同じ配列でそのまま渡る
+            const wrapped = mockOpenAttachmentOptions.mock.calls[0][0].onUploadFiles;
+            const files = [
+                {localPath: '/tmp/a.jpg', name: 'a.jpg', mime_type: 'image/jpeg'},
+                {localPath: '/tmp/b.jpg', name: 'b.jpg', mime_type: 'image/jpeg'},
+            ];
+            wrapped(files as never);
+            expect(baseProps.onUploadFiles).toHaveBeenCalledTimes(1);
+            expect(baseProps.onUploadFiles.mock.calls[0][0]).toBe(files);
         });
 
         it('should pass canUploadFiles as false when disabled', () => {

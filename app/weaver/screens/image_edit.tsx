@@ -1,0 +1,434 @@
+// Copyright (c) 2026-present H.I. MET Architect (Weaver). See LICENSE.txt for license information.
+// Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
+
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {AccessibilityInfo, Alert, PixelRatio, Platform, StyleSheet, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+
+import Loading from '@components/loading';
+import {Screens} from '@constants';
+import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
+import {navigateBack} from '@screens/navigation';
+import {generateId} from '@utils/general';
+
+import {
+    IMAGE_EDIT_DEFAULT_COLOR,
+    IMAGE_EDIT_DEFAULT_WIDTH,
+    IMAGE_EDIT_EXPORT_TIMEOUT_MS,
+    IMAGE_EDIT_JPEG_QUALITY,
+    IMAGE_EDIT_SIZE_TIMEOUT_MS,
+    type DrawColor,
+    type DrawTool,
+    type DrawWidth,
+} from '../image_edit/constants';
+import {ImageEditCanvas, ImageEditDrawProvider, useImageEditDraw} from '../image_edit/draw_adapter';
+import {getFileSize, getImageSize, toFileUri} from '../image_edit/file_io';
+import {buildEditedName, decideImageEdit, toSnapshotSize} from '../image_edit/rules';
+import {deliverImageEditResult, endImageEditSession, getImageEditSession} from '../image_edit/session';
+import {BottomBar, ColorBar, ToolBar, TopBar} from '../image_edit/toolbars';
+import {useWeaverMessage} from '../messages';
+
+// SCR-01 画像の編集画面（詳細設計 §5）。
+// 状態は phase（React の状態と同じ値を ref にも持つ）。ボタンの処理は ref で判定する（同じ瞬間の2回押しで、状態の反映前に2回目が通らないように）。
+// 結果は、編集を始めたチャンネル・スレッドの onUploadFiles（置き場 session.ts に閉じ込めてある）にだけ、高々1回渡す。
+
+type Phase = 'loading' | 'unsupported' | 'editing' | 'exporting' | 'export_failed' | 'closed';
+
+type Snapshot = {width: number; height: number};
+
+const styles = StyleSheet.create({
+    container: {
+        flex: 1,
+        backgroundColor: '#000000',
+    },
+    canvasArea: {
+        flex: 1,
+    },
+    overlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+    },
+});
+
+function ImageEditBody() {
+    const t = useWeaverMessage();
+    const tRef = useRef(t);
+    tRef.current = t;
+    const insets = useSafeAreaInsets();
+    const draw = useImageEditDraw();
+    const drawRef = useRef(draw);
+    drawRef.current = draw;
+
+    // 開いた時点の置き場（無ければ、画面の復元などで来たので何もせず戻る）
+    const [session] = useState(getImageEditSession);
+
+    const [phase, setPhaseState] = useState<Phase>('loading');
+    const phaseRef = useRef<Phase>('loading');
+    const [snapshotSize, setSnapshotSize] = useState<Snapshot | null>(null);
+    const [canvasKey, setCanvasKeyState] = useState(0);
+    const canvasKeyRef = useRef(0);
+    const [tool, setToolState] = useState<DrawTool | null>(null);
+    const toolRef = useRef<DrawTool | null>(null);
+    const [color, setColor] = useState<DrawColor>(IMAGE_EDIT_DEFAULT_COLOR);
+    const [width, setWidth] = useState<DrawWidth>(IMAGE_EDIT_DEFAULT_WIDTH);
+    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const setPhase = (next: Phase) => {
+        phaseRef.current = next;
+        setPhaseState(next);
+    };
+
+    const clearTimer = () => {
+        if (timerRef.current) {
+            clearTimeout(timerRef.current);
+            timerRef.current = null;
+        }
+    };
+
+    // 閉じる。ref を closed にしてから渡し、渡してから戻る（続けて押された2回目・残った確認のボタンは closed で止まる）
+    const finish = (files?: ExtractedFileInfo[]) => {
+        if (phaseRef.current === 'closed') {
+            return;
+        }
+        clearTimer();
+        setPhase('closed');
+        if (session && files) {
+            deliverImageEditResult(session.id, files);
+        }
+        navigateBack();
+    };
+
+    const attachOriginal = () => {
+        if (session) {
+            finish([session.file]);
+        }
+    };
+
+    // ---- 編集できない（読み込み失敗・寸法の上限・時間切れ） ----
+    const enterUnsupported = () => {
+        setPhase('unsupported');
+        const cancel = () => {
+            if (phaseRef.current === 'unsupported') {
+                finish();
+            }
+        };
+        const attach = () => {
+            if (phaseRef.current === 'unsupported') {
+                attachOriginal();
+            }
+        };
+        Alert.alert(
+            tRef.current('weaver.image_edit.load_failed'),
+            undefined,
+            [
+                {text: tRef.current('weaver.image_edit.cancel'), style: 'cancel', onPress: cancel},
+                {text: tRef.current('weaver.image_edit.load_failed.attach'), onPress: attach},
+            ],
+            {cancelable: true, onDismiss: cancel},
+        );
+    };
+
+    useEffect(() => {
+        let cancelled = false;
+        if (!session) {
+            phaseRef.current = 'closed';
+            navigateBack();
+            return undefined;
+        }
+
+        const onSize = (size: {width: number; height: number}) => {
+            if (cancelled || phaseRef.current !== 'loading') {
+                return;
+            }
+            const decision = decideImageEdit(size.width, size.height);
+            if (decision.editable) {
+                setSnapshotSize(toSnapshotSize(decision.outWidth, decision.outHeight, PixelRatio.get()));
+                setPhase('editing');
+            } else {
+                enterUnsupported();
+            }
+        };
+        const onFail = () => {
+            if (cancelled || phaseRef.current !== 'loading') {
+                return;
+            }
+            enterUnsupported();
+        };
+        getImageSize(toFileUri(session.file.localPath!), IMAGE_EDIT_SIZE_TIMEOUT_MS).then(onSize, onFail);
+
+        // 後始末（1か所）: 画面が外れるすべての場合。以後のボタンの処理は何もしない
+        return () => {
+            cancelled = true;
+            phaseRef.current = 'closed';
+            clearTimer();
+            endImageEditSession(session.id);
+        };
+
+        // 開いたときの1回だけ。ほかの値は ref 経由で最新を読む
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [session]);
+
+    // ---- 書き出し ----
+    const enterExportFailed = () => {
+        if (phaseRef.current !== 'exporting') {
+            return;
+        }
+        clearTimer();
+        setPhase('export_failed');
+
+        // 先に部品に残った撮影の要求を消してから、描画面だけを作り直す（逆だと、新しい描画面が要求を見て撮り始める）
+        try {
+            drawRef.current.cancelExport();
+        } catch {
+            // 要求が残っていても、作り直した描画面は書き込みを失わない。確認は出す
+        }
+        canvasKeyRef.current += 1;
+        setCanvasKeyState(canvasKeyRef.current);
+
+        const retry = () => {
+            if (phaseRef.current === 'export_failed') {
+                startExport();
+            }
+        };
+        const attach = () => {
+            if (phaseRef.current === 'export_failed') {
+                attachOriginal();
+            }
+        };
+        const back = () => {
+            if (phaseRef.current === 'export_failed') {
+                setPhase('editing');
+            }
+        };
+        Alert.alert(
+            tRef.current('weaver.image_edit.export_failed'),
+            undefined,
+            [
+                {text: tRef.current('weaver.image_edit.export_failed.retry'), onPress: retry},
+                {text: tRef.current('weaver.image_edit.export_failed.attach_original'), onPress: attach},
+                {text: tRef.current('weaver.image_edit.export_failed.back'), style: 'cancel', onPress: back},
+            ],
+            {cancelable: true, onDismiss: back},
+        );
+    };
+
+    function startExport() {
+        setPhase('exporting');
+        clearTimer();
+        timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            enterExportFailed();
+        }, IMAGE_EDIT_EXPORT_TIMEOUT_MS);
+        AccessibilityInfo.announceForAccessibility(tRef.current('weaver.image_edit.exporting'));
+        try {
+            drawRef.current.requestExport();
+        } catch {
+            enterExportFailed();
+        }
+    }
+
+    const onExported = (key: number, uri: string) => {
+        // 失敗扱いにした後・作り直す前の描画面から遅れて届いた結果、同じ結果の2回目は捨てる
+        if (phaseRef.current !== 'exporting' || key !== canvasKeyRef.current) {
+            return;
+        }
+        clearTimer();
+
+        const fileUri = uri ? toFileUri(uri) : '';
+        const size = fileUri ? getFileSize(fileUri) : null;
+        if (!size || !session) {
+            enterExportFailed();
+            return;
+        }
+
+        // 編集後のファイル（新しい clientId・元と別の uri）。実ファイルのサイズを渡す。元のファイルには触れない
+        const edited = {
+            clientId: generateId(),
+            localPath: fileUri,
+            name: buildEditedName(session.file.name),
+            mime_type: 'image/jpeg',
+            extension: 'jpg',
+            size,
+            progress: 0,
+            loading: true,
+        } as unknown as ExtractedFileInfo;
+        finish([edited]);
+    };
+
+    // ---- 操作 ----
+    const handleAttach = () => {
+        if (phaseRef.current !== 'editing' || !session) {
+            return;
+        }
+        if (drawRef.current.getMarksCount() === 0) {
+            // 書き込みが無ければ、元のファイルをそのまま渡す（書き出さない）
+            finish([session.file]);
+            return;
+        }
+        startExport();
+    };
+
+    const handleCancel = () => {
+        switch (phaseRef.current) {
+            case 'loading':
+            case 'unsupported':
+                finish();
+                break;
+            case 'editing': {
+                if (drawRef.current.getMarksCount() === 0) {
+                    finish();
+                    break;
+                }
+                const discard = () => {
+                    if (phaseRef.current === 'editing') {
+                        finish();
+                    }
+                };
+                Alert.alert(
+                    tRef.current('weaver.image_edit.discard.title'),
+                    undefined,
+                    [
+                        {text: tRef.current('weaver.image_edit.discard.keep'), style: 'cancel'},
+                        {text: tRef.current('weaver.image_edit.discard.confirm'), style: 'destructive', onPress: discard},
+                    ],
+                    {cancelable: true},
+                );
+                break;
+            }
+            default:
+                // 書き出し中・失敗の確認中・閉じた後は何もしない
+                break;
+        }
+    };
+
+    // Android の戻る操作は「キャンセル」と同じ。コールバックは最新の処理を呼ぶ（登録し直さない）
+    const cancelRef = useRef(handleCancel);
+    cancelRef.current = handleCancel;
+    const onBack = useCallback(() => cancelRef.current(), []);
+    useAndroidHardwareBackHandler(Screens.IMAGE_EDIT, onBack);
+
+    const handleTool = (selected: DrawTool) => {
+        if (phaseRef.current !== 'editing') {
+            return;
+        }
+        const next = toolRef.current === selected ? null : selected;
+        toolRef.current = next;
+        setToolState(next);
+        drawRef.current.setTool(next);
+    };
+
+    const handleColor = (next: DrawColor) => {
+        if (phaseRef.current !== 'editing' || !toolRef.current) {
+            return;
+        }
+        setColor(next);
+        drawRef.current.setColor(next);
+    };
+
+    const handleWidth = (next: DrawWidth) => {
+        if (phaseRef.current !== 'editing' || !toolRef.current) {
+            return;
+        }
+        setWidth(next);
+        drawRef.current.setWidth(next);
+    };
+
+    const handleUndo = () => {
+        if (phaseRef.current === 'editing' && drawRef.current.canUndo) {
+            drawRef.current.undo();
+        }
+    };
+
+    const handleDelete = () => {
+        if (phaseRef.current === 'editing' && drawRef.current.hasSelection) {
+            drawRef.current.deleteSelected();
+        }
+    };
+
+    const editing = phase === 'editing';
+    const showCanvas = snapshotSize !== null && (phase === 'editing' || phase === 'exporting' || phase === 'export_failed');
+    const busy = phase === 'loading' || phase === 'exporting';
+
+    return (
+        <View
+            style={[
+                styles.container,
+                {paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom},
+            ]}
+        >
+            <TopBar
+                canUndo={editing && draw.canUndo}
+                hasSelection={editing && draw.hasSelection}
+                cancelDisabled={phase === 'exporting'}
+                onCancel={handleCancel}
+                onUndo={handleUndo}
+                onDelete={handleDelete}
+            />
+            <View style={styles.canvasArea}>
+                {showCanvas && session && snapshotSize && (
+                    <View
+                        accessible={true}
+                        accessibilityRole='image'
+                        accessibilityLabel={t('weaver.image_edit.canvas')}
+                        testID='image_edit.canvas'
+                        style={styles.canvasArea}
+                    >
+                        <ImageEditCanvas
+                            canvasKey={canvasKey}
+                            uri={toFileUri(session.file.localPath!)}
+                            snapshotSize={snapshotSize}
+                            quality={IMAGE_EDIT_JPEG_QUALITY}
+                            inputEnabled={editing && tool !== null}
+                            onExported={onExported}
+                        />
+                    </View>
+                )}
+                {busy && (
+                    <View
+                        accessible={true}
+                        accessibilityLabel={t(phase === 'loading' ? 'weaver.image_edit.loading' : 'weaver.image_edit.exporting')}
+                        testID='image_edit.loading'
+                        style={styles.overlay}
+                    >
+                        <Loading
+                            color='#FFFFFF'
+                            size='large'
+                        />
+                    </View>
+                )}
+            </View>
+            <ToolBar
+                tool={tool}
+                disabled={!editing}
+                onSelect={handleTool}
+            />
+            <ColorBar
+                visible={tool !== null}
+                color={color}
+                onSelect={handleColor}
+            />
+            <BottomBar
+                showWidths={tool !== null}
+                width={width}
+                onSelectWidth={handleWidth}
+                attachDisabled={!editing}
+                attachLoading={phase === 'exporting'}
+                onAttach={handleAttach}
+            />
+        </View>
+    );
+}
+
+export default function ImageEditScreen() {
+    return (
+        <ImageEditDrawProvider>
+            <ImageEditBody/>
+        </ImageEditDrawProvider>
+    );
+}

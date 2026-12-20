@@ -12,6 +12,7 @@
     "npm": "^10 || ^11"
   },
   "dependencies": {
+    "@archireport/react-native-svg-draw": "3.2.2",
     "@formatjs/intl-datetimeformat": "7.4.2",
     "@formatjs/intl-displaynames": "7.3.5",
     "@formatjs/intl-getcanonicallocales": "3.2.6",
@@ -103,6 +104,7 @@
     "react-native-svg": "15.15.4",
     "react-native-url-polyfill": "3.0.0",
     "react-native-video": "6.19.2",
+    "react-native-view-shot": "6.4.1",
     "react-native-walkthrough-tooltip": "1.6.0",
     "react-native-webrtc": "124.0.7",
     "react-native-worklets": "0.8.3",

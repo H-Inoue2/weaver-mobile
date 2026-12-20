@@ -402,9 +402,9 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         expect(rows).toHaveLength(1);
         expect(support.read(SWIFT_REL)).toContain('Modified for Weaver');
     });
-    it('IT-16 iOS ワークフロー: APP_VERSION 2.45.4・版の書き込みは env.APP_VERSION のまま・ガード説明コメントが IG1 を含み旧表現が無い', () => {
+    it('IT-16 iOS ワークフロー: APP_VERSION 2.45.5・版の書き込みは env.APP_VERSION のまま・ガード説明コメントが IG1 を含み旧表現が無い', () => {
         const y: string = support.read('.github/workflows/weaver-ios-testflight.yml');
-        expect(/^\s*APP_VERSION:\s*"2\.45\.4"/m.test(y)).toBe(true);
+        expect(/^\s*APP_VERSION:\s*"2\.45\.5"/m.test(y)).toBe(true);
         const plist = y.split('\n').filter((l) => l.includes('PlistBuddy') && l.includes('CFBundleShortVersionString'));
         expect(plist).toHaveLength(2);
         expect(plist.every((l) => l.includes('${{ env.APP_VERSION }}'))).toBe(true);
@@ -437,10 +437,25 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/weaver/__tests__/upstream_checks.test.ts',
             // K-172: Android CI の Verify が基準コミット 093e1c1bdc を git show/diff で読めるようにする。変更は `Fetch reference commits` の fetch 対象に 093e1c1bdc… を足した1行（とそのコメント）だけ（下で内容も確認する）
             WORKFLOW_ANDROID_REL,
+
+            // K-275: 新規の自社 TS 7件（image_edit/）・画面本体・文言・接続点とその同居テスト・画面定数・ルート・部品パッチ・NOTICE・依存2件（package.json は依存2行の追加だけ。下で内容を確認）
+            ...['constants', 'rules', 'session', 'intercept', 'file_io', 'draw_adapter', 'toolbars'].map((f) => `app/weaver/image_edit/${f}.${f === 'draw_adapter' || f === 'toolbars' ? 'tsx' : 'ts'}`),
+            'app/weaver/screens/image_edit.tsx',
+            'app/weaver/messages.ts',
+            'app/weaver/__tests__/expected_messages.cjs',
+            'app/weaver/__tests__/messages.test.tsx',
+            'app/components/post_draft/quick_actions/attachment_quick_action/index.tsx',
+            'app/components/post_draft/quick_actions/attachment_quick_action/index.test.tsx',
+            'app/constants/screens.ts',
+            'app/routes/(modals)/image_edit.tsx',
+            'patches/@archireport+react-native-svg-draw+3.2.2.patch',
+            'NOTICE.txt',
+            'package.json',
+            'package-lock.json',
         ]);
-        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_');
+        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_');
         expect([...names].filter((n) => !allowed.has(n) && !k172Test(n))).toEqual([]);
-        for (const z of ['app/weaver/__tests__/release_guard.test.ts', 'app/weaver/__tests__/android_shared_only.test.ts', APPD_REL, 'package.json']) {
+        for (const z of ['app/weaver/__tests__/release_guard.test.ts', 'app/weaver/__tests__/android_shared_only.test.ts', APPD_REL]) {
             expect([z, names.has(z)]).toEqual([z, false]);
         }
         // Android ワークフローの許可が実在し（過大残存防止）、差分が fetch 1行＋そのコメント1行に限られる
@@ -450,6 +465,12 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         const wAdded = wd.filter((l) => l.startsWith('+') && !l.startsWith('+++'));
         expect([wRemoved.length, wAdded.length]).toEqual([2, 2]);
         expect(wAdded.filter((l) => l.includes('git fetch --no-tags --depth=1 origin') && l.includes('093e1c1bdc'))).toHaveLength(1);
+        // K-275: package.json の基準からの差分は、依存2行の追加だけ（版は ^ なしの固定。削除行は0）。Android ワークフローの行と同じ型で、差分0の検出力を落とさない
+        expect(names.has('package.json')).toBe(true);
+        const pd = (git(['diff', '093e1c1bdc', '--', 'package.json']).stdout as string).replace(/\r/g, '').split('\n');
+        expect(pd.filter((l) => l.startsWith('-') && !l.startsWith('---'))).toEqual([]);
+        const pAdded = pd.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim().replace(/,$/, '')).sort();
+        expect(pAdded).toEqual(['"@archireport/react-native-svg-draw": "3.2.2"', '"react-native-view-shot": "6.4.1"']);
     });
     it('IT-19 k139Ios の2件（swift・iOS ワークフロー）が基点 01fbf86bb8 との差分に実在する（例外の過大残存防止）', () => {
         const r = android.git(['diff', '--name-only', android.BASE_SHA]);

@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-275, 2026-12): wrap onUploadFiles so that a single picked image opens the image edit screen before it is attached.
+
 import React, {useCallback} from 'react';
 
 import CompassIcon from '@components/compass_icon';
@@ -10,6 +12,8 @@ import {useKeyboardState} from '@context/keyboard_state';
 import {useTheme} from '@context/theme';
 import {openAttachmentOptions} from '@utils/navigation';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+
+import {withImageEdit} from '../../../../weaver/image_edit/intercept';
 
 import type {QuickActionAttachmentProps} from '@typings/components/post_draft_quick_action';
 
@@ -50,7 +54,7 @@ export default function AttachmentQuickAction({
         await blurAndDismissKeyboard();
 
         openAttachmentOptions({
-            onUploadFiles,
+            onUploadFiles: withImageEdit(onUploadFiles),
             maxFilesReached,
             canUploadFiles: !disabled,
             showAttachLogs,

@@ -80,7 +80,8 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 |---|---|
 | `app/screens/settings/about/about.tsx` | ロゴ・タイトル・規約リンクを Weaver の部品に差し替え、Mattermost 社への宣伝リンクを削除（帰属表記は残した） |
 | `app/screens/settings/settings.tsx` | 「アカウントの削除について」の項目を About の直下に追加 |
-| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加 |
+| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加。画面ID `IMAGE_EDIT`（モーダル。画像を添付する前の編集画面。K-275）を追加 |
+| `app/components/post_draft/quick_actions/attachment_quick_action/index.tsx` | 添付メニューの結果を受け取る `onUploadFiles` を `withImageEdit`（`app/weaver/image_edit/intercept.ts`）で包み、画像1件のときだけ編集画面を開く（それ以外は元の関数にそのまま渡す。K-275） |
 | `app/screens/login/sso_options.tsx` | GitLab 互換ボタンの文言・画像を Weaver に |
 | `app/components/system_avatar/index.tsx` | システム投稿のアバターを Weaver のロゴに |
 | `app/screens/edit_profile/components/email_field.tsx` | 「GitLab」の表示を Weaver に |
@@ -92,7 +93,7 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `ios/NotificationService/NotificationService.swift` | アプリが使用中（`ApplicationIsRunning` が `true`）の通知で、バッジを消す（`nil`）のを前面（`ApplicationIsForeground` が `true`）のときだけにした。それ以外はサーバーが付けた値を残す。該当箇所に変更表示（K-139） |
 | `assets/base/images/icon.png` | アプリ内通知の既定アイコンを Weaver に |
 | `eslint.config.mjs` | 末尾に Weaver 用ヘッダーの上書きブロックを追加 |
-| `.github/workflows/weaver-ios-testflight.yml` | ビルド時ガードと、確認用／提出用ビルドの区別（`for_submission`）を追加。`APP_VERSION` を 2.45.4 に（iOS のみ。K-139で2.45.2、K-172で2.45.3、K-172/R3で2.45.4） |
+| `.github/workflows/weaver-ios-testflight.yml` | ビルド時ガードと、確認用／提出用ビルドの区別（`for_submission`）を追加。`APP_VERSION` を 2.45.5 に（iOS のみ。K-139で2.45.2、K-172で2.45.3、K-172/R3で2.45.4、K-275で2.45.5） |
 | `NOTICE.txt` | 冒頭に Weaver 版の変更の旨を追記 |
 | `.gitattributes` | `.github/scripts/*.sh` を LF に固定 |
 | `android/app/build.gradle` | `namespace` を上流のソースの `package` に合わせて `com.mattermost.rnbeta` に戻した（`applicationId` は `com.metarchitect.Weaver`）。先頭に変更表示（K-79） |
@@ -125,4 +126,4 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 
 `.gitattributes` には、Android のワークフロー・データファイルを LF に固定する行も追加した（K-79）。
 
-新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。
+新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`patches/@archireport+react-native-svg-draw+3.2.2.patch`（K-275。部品のパッチ）、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存2件（`@archireport/react-native-svg-draw` 3.2.2・`react-native-view-shot` 6.4.1）を足した（`ios/`・`Podfile.lock` は変えない）。

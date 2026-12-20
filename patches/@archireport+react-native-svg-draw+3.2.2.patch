@@ -1,0 +1,188 @@
+diff --git a/node_modules/@archireport/react-native-svg-draw/lib/typescript/components/DrawCore/index.d.ts b/node_modules/@archireport/react-native-svg-draw/lib/typescript/components/DrawCore/index.d.ts
+index 0f127b1..1fc4d18 100644
+--- a/node_modules/@archireport/react-native-svg-draw/lib/typescript/components/DrawCore/index.d.ts
++++ b/node_modules/@archireport/react-native-svg-draw/lib/typescript/components/DrawCore/index.d.ts
+@@ -1,8 +1,13 @@
+ import { ImageRequireSource, ImageURISource } from 'react-native';
+-declare const DrawCore: ({ image, backgroundColor, actionWithSnapShotUri, }: {
++declare const DrawCore: ({ image, backgroundColor, actionWithSnapShotUri, snapshotSize, snapshotQuality, }: {
+     image?: number | ImageURISource | undefined;
+     backgroundColor?: string | undefined;
+     actionWithSnapShotUri?: ((uri: string) => Promise<void>) | undefined;
++    snapshotSize?: {
++        width: number;
++        height: number;
++    } | undefined;
++    snapshotQuality?: number | undefined;
+ }) => JSX.Element;
+ export default DrawCore;
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node_modules/@archireport/react-native-svg-draw/lib/typescript/index.d.ts b/node_modules/@archireport/react-native-svg-draw/lib/typescript/index.d.ts
+index a1469a0..ce29638 100644
+--- a/node_modules/@archireport/react-native-svg-draw/lib/typescript/index.d.ts
++++ b/node_modules/@archireport/react-native-svg-draw/lib/typescript/index.d.ts
+@@ -1,4 +1,5 @@
+ export { default as DrawCore } from './components/DrawCore';
+ export { default as DrawWithOptions } from './components/DrawWithOptions';
+ export { default as DrawProvider } from './components/DrawCore/DrawProvider';
++export { default as useDrawHook } from './components/DrawCore/useDrawHook';
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx
+index 45e3005..1fd1e8a 100644
+--- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx
++++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawProvider.tsx
+@@ -40,7 +40,7 @@ const reducerDrawStates = (drawState: DrawState, action: Action): DrawState => {
+         doneItems: drawState.doneItems.concat(action.item),
+       };
+     case 'DELETE_DONE_ITEM':
+-      const newDoneItems = drawState.doneItems;
++      const newDoneItems = drawState.doneItems.slice();
+       newDoneItems.splice(action.indice, 1);
+       return {
+         ...drawState,
+@@ -75,14 +75,13 @@ const reducerDrawStates = (drawState: DrawState, action: Action): DrawState => {
+     case 'CANCEL':
+       const len = drawState.screenStates.length;
+       if (len > 1) {
+-        const newScreenStates = drawState.screenStates;
+-        newScreenStates.pop();
++        const newScreenStates = drawState.screenStates.slice(0, -1);
+ 
+         return {
+           ...drawState,
+           cancelEnabled:
+             newScreenStates.length === 1 ? false : drawState.cancelEnabled,
+-          doneItems: drawState.screenStates[len - 2] ?? [],
++          doneItems: [...(drawState.screenStates[len - 2] ?? [])],
+           screenStates: newScreenStates,
+         };
+       } else {
+diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
+index b3f6ad4..522967a 100644
+--- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
++++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
+@@ -222,10 +222,14 @@ const DrawCore = ({
+   image,
+   backgroundColor,
+   actionWithSnapShotUri,
++  snapshotSize,
++  snapshotQuality,
+ }: {
+   image?: ImageRequireSource | ImageURISource;
+   backgroundColor?: string;
+   actionWithSnapShotUri?: (uri: string) => Promise<void>;
++  snapshotSize?: Size;
++  snapshotQuality?: number;
+ }) => {
+   const {
+     drawState,
+@@ -256,10 +260,13 @@ const DrawCore = ({
+         setOpacity(0);
+         // Limit image size for iOS (max 4096px to avoid GPU texture limits)
+         const MAX_DIMENSION = 2000;
+-        let finalWidth = originalImageSize.width;
+-        let finalHeight = originalImageSize.height;
++        let finalWidth = snapshotSize?.width ?? originalImageSize.width;
++        let finalHeight = snapshotSize?.height ?? originalImageSize.height;
+ 
+-        if (finalWidth > MAX_DIMENSION || finalHeight > MAX_DIMENSION) {
++        if (
++          !snapshotSize &&
++          (finalWidth > MAX_DIMENSION || finalHeight > MAX_DIMENSION)
++        ) {
+           const scale = Math.min(
+             MAX_DIMENSION / finalWidth,
+             MAX_DIMENSION / finalHeight
+@@ -268,8 +275,17 @@ const DrawCore = ({
+           finalHeight = Math.floor(finalHeight * scale);
+         }
+ 
+-        setRatioImage(finalHeight / imageSize?.height);
+-        setImageSize({ width: finalWidth, height: finalHeight });
++        if (
++          snapshotSize &&
++          Math.abs(finalWidth - imageSize.width) < 1 &&
++          Math.abs(finalHeight - imageSize.height) < 1
++        ) {
++          // Same size as now: no layout change, so onLayout never fires. Capture without waiting for it.
++          setCaptureWithoutLayout(true);
++        } else {
++          setRatioImage(finalHeight / imageSize?.height);
++          setImageSize({ width: finalWidth, height: finalHeight });
++        }
+       } else if (!image && drawRegion?.height) {
+         const width = 1500;
+         const height = width / 1.3333333;
+@@ -277,16 +293,25 @@ const DrawCore = ({
+         setRatioImage(height / drawRegion.height);
+         setImageSize({ width, height });
+       }
+-      setSnapShotRequested(false);
+-      setNewLayoutRequested(true);
++      if (
++        !image ||
++        (imageSize?.height &&
++          originalImageSize?.height &&
++          originalImageSize?.width)
++      ) {
++        setSnapShotRequested(false);
++        setNewLayoutRequested(true);
++      }
+     }
+   }, [
+     snapShotRequested,
+     drawRegion?.height,
+     image,
+     imageSize?.height,
++    imageSize?.width,
+     originalImageSize,
+     setSnapShotRequested,
++    snapshotSize,
+   ]);
+ 
+   const onCancelChangeWrapper = (arg: boolean) => {
+@@ -1321,6 +1346,7 @@ const DrawCore = ({
+   // keyboard avoidance for the text input.
+ 
+   const [newLayoutRequested, setNewLayoutRequested] = useState(false);
++  const [captureWithoutLayout, setCaptureWithoutLayout] = useState(false);
+ 
+   const onLayout = useCallback(async () => {
+     if (newLayoutRequested) {
+@@ -1332,6 +1358,13 @@ const DrawCore = ({
+     }
+   }, [actionWithSnapShotUri, newLayoutRequested, captureSnapshot]);
+ 
++  useEffect(() => {
++    if (captureWithoutLayout && newLayoutRequested) {
++      setCaptureWithoutLayout(false);
++      onLayout();
++    }
++  }, [captureWithoutLayout, newLayoutRequested, onLayout]);
++
+   const [ratioImage, setRatioImage] = useState<number>(1);
+   const [opacity, setOpacity] = useState<number>(1);
+ 
+@@ -1362,9 +1395,9 @@ const DrawCore = ({
+                       ref={viewShot}
+                       options={{
+                         format: 'jpg',
+-                        quality: 1,
++                        quality: snapshotQuality ?? 1,
+                       }}
+-                      style={imageSize}
++                      style={[imageSize, { backgroundColor: '#FFFFFF' }]}
+                     >
+                       <ImageBackground source={image} style={styles.bgImage}>
+                         <DrawPad
+diff --git a/node_modules/@archireport/react-native-svg-draw/src/index.tsx b/node_modules/@archireport/react-native-svg-draw/src/index.tsx
+index 3e8a5b5..87d3a78 100644
+--- a/node_modules/@archireport/react-native-svg-draw/src/index.tsx
++++ b/node_modules/@archireport/react-native-svg-draw/src/index.tsx
+@@ -1,3 +1,4 @@
+ export { default as DrawCore } from './components/DrawCore';
+ export { default as DrawWithOptions } from './components/DrawWithOptions';
+ export { default as DrawProvider } from './components/DrawCore/DrawProvider';
++export { default as useDrawHook } from './components/DrawCore/useDrawHook';

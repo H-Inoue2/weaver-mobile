@@ -1,13 +1,14 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen.
+// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen. K-275 (2026-12): added the IMAGE_EDIT screen id (a modal) for editing an image before attaching it.
 
 import AGENTS_SCREENS from '@agents/constants/screens';
 import PLAYBOOKS_SCREENS from '@playbooks/constants/screens';
 
 const ABOUT = 'about';
 const ACCOUNT_DELETION = 'account_deletion';
+const IMAGE_EDIT = 'image_edit';
 const ACCOUNT = 'account';
 const APPS_FORM = 'apps_form';
 const BOTTOM_SHEET = '(bottom_sheet)';
@@ -133,6 +134,7 @@ export default {
     GLOBAL_THREADS,
     GENERIC_BOTTOM_SHEET,
     HOME,
+    IMAGE_EDIT,
     INTEGRATION_SELECTOR,
     DIALOG_ROUTER,
     INVITE,
@@ -198,6 +200,7 @@ export const MODAL_SCREENS = new Set<string>([
     EDIT_PROFILE,
     EDIT_SERVER,
     FIND_CHANNELS,
+    IMAGE_EDIT,
     INTEGRATION_SELECTOR,
     INVITE,
     MANAGE_CHANNEL_MEMBERS,
