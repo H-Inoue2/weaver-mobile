@@ -41,10 +41,14 @@ export const IMAGE_EDIT_WIDTHS = {
     thick: 8,
 } as const;
 
+// 黒塗りの太さ（追補 §2.1。表示上の pt。暫定。関門 G-12 の後に基本設計 §9.2 へ確定値を書く）。
+// 太さ3段（2・4・8）に無い値にして、hasRedaction が通常のペンと見分けられるようにする。色は IMAGE_EDIT_COLORS.black
+export const IMAGE_EDIT_REDACT_WIDTH = 24;
+
 export const IMAGE_EDIT_DEFAULT_COLOR: DrawColor = 'red';
 export const IMAGE_EDIT_DEFAULT_WIDTH: DrawWidth = 'medium';
 
-export type DrawTool = 'pen' | 'arrow' | 'text' | 'rect' | 'ellipse';
+export type DrawTool = 'pen' | 'arrow' | 'text' | 'rect' | 'ellipse' | 'redact';
 export type DrawColor = keyof typeof IMAGE_EDIT_COLORS;
 export type DrawWidth = keyof typeof IMAGE_EDIT_WIDTHS;
 

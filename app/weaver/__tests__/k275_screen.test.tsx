@@ -420,6 +420,30 @@ describe('K275 編集画面（結合）', () => {
         });
     });
 
+    describe('K275-IT-08(f) 黒塗りがあるときの書き出し失敗は2択（追補 §2.4 J-A。元画像を渡す道を出さない）', () => {
+        it('黒塗りあり→失敗: 確認は［もう一度試す］［編集に戻る］の2択で何も渡さない。［編集に戻る］で黒塗りを消して再び「添付」→失敗すると3択に戻る（押した時点の状態で決まる）', async () => {
+            const {r, onUpload} = await (async () => {
+                const o = await openScreen({marks: 2});
+                await act(async () => world.set({redaction: true}));
+                await press(o.r, 'attach');
+                await flush(IMAGE_EDIT_EXPORT_TIMEOUT_MS);
+                return o;
+            })();
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            expect(lastAlert().text).toContain(T('export_failed'));
+            expect(lastAlert().buttons.map((b) => b.text)).toEqual([T('export_failed.retry'), T('export_failed.back')]);
+            expect(onUpload).not.toHaveBeenCalled();
+            expect(jest.mocked(navigateBack)).not.toHaveBeenCalled();
+            await pressAlert(T('export_failed.back'));
+            await act(async () => world.set({redaction: false}));
+            await press(r, 'attach');
+            await flush(IMAGE_EDIT_EXPORT_TIMEOUT_MS);
+            expect(alertSpy).toHaveBeenCalledTimes(2);
+            expect(lastAlert().buttons.map((b) => b.text)).toEqual([T('export_failed.retry'), T('export_failed.attach_original'), T('export_failed.back')]);
+            expect(onUpload).not.toHaveBeenCalled();
+        });
+    });
+
     describe('K275-IT-09 既存の検査（実物の addFiles）を通る（FR-08）', () => {
         it('(a) 書き出し後の実サイズが上限（50MB）超: 既存のサイズ超過の拒否が出て、アップロードは開始されない', async () => {
             mountDraft('chA');
@@ -571,9 +595,9 @@ describe('K275 編集画面（結合）', () => {
     });
 
     describe('K275-IT-13 画面の状態（FR-03・FR-04）', () => {
-        const TOOLS = ['pen', 'arrow', 'text', 'rect', 'ellipse'];
+        const TOOLS = ['pen', 'arrow', 'text', 'rect', 'ellipse', 'redact'];
 
-        it('(a) 開いた直後: 道具は5つとも未選択・色と太さは出ない・描画面は入力を受けない・元に戻す無効・削除なし・添付は有効', async () => {
+        it('(a) 開いた直後: 道具は6つとも未選択・色と太さは出ない・描画面は入力を受けない・元に戻す無効・削除なし・添付は有効', async () => {
             const {r} = await openScreen();
             for (const t of TOOLS) {
                 expect(r.getByTestId('image_edit.tool.' + t)).not.toBeSelected();
@@ -607,6 +631,31 @@ describe('K275 編集画面（結合）', () => {
             expect(world.calls[world.calls.length - 1]).toBe('setTool:null');
             expect(r.queryByTestId('image_edit.color.red')).toBeNull();
             expect(world.canvas.inputEnabled).toBe(false);
+        });
+
+        it('(d) 黒塗り（追補 §1.2・R-3）: 選ぶと色・太さの段の中身が出ない（描ける）。色・太さの呼び出しは増えず、別の道具へ替えると前に選んでいた色・太さの表示で戻る', async () => {
+            const {r} = await openScreen();
+            await press(r, 'tool.pen');
+            await press(r, 'color.blue');
+            await press(r, 'width.thick');
+            await press(r, 'tool.redact');
+            expect(world.calls[world.calls.length - 1]).toBe('setTool:redact');
+            expect(r.getByTestId('image_edit.tool.redact')).toBeSelected();
+            expect(r.getByTestId('image_edit.tool.pen')).not.toBeSelected();
+            for (const c of ['red', 'yellow', 'blue', 'black', 'white']) {
+                expect(r.queryByTestId('image_edit.color.' + c)).toBeNull();
+            }
+            for (const w of ['thin', 'medium', 'thick']) {
+                expect(r.queryByTestId('image_edit.width.' + w)).toBeNull();
+            }
+            expect(world.canvas.inputEnabled).toBe(true);
+            await press(r, 'tool.arrow');
+            expect(world.calls[world.calls.length - 1]).toBe('setTool:arrow');
+            expect(r.getByTestId('image_edit.color.blue')).toBeSelected();
+            expect(r.getByTestId('image_edit.width.thick')).toBeSelected();
+            // 黒・太さ 24 を入れるのも、前の値へ戻すのも、アダプターの中（切替の順序は R-1。実機の G-12(3)）。画面からは色・太さを1回ずつしか渡さない
+            expect(world.calls.filter((c: string) => c.startsWith('setColor:'))).toEqual(['setColor:blue']);
+            expect(world.calls.filter((c: string) => c.startsWith('setWidth:'))).toEqual(['setWidth:thick']);
         });
 
         it('(c) 元に戻すは取り消せる履歴があるときだけ有効で、押すと取り消しが1回。削除は書き込みを選んでいる間だけ出て、押すと削除が1回', async () => {

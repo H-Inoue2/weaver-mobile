@@ -31,6 +31,7 @@ const TOOLS: Array<{tool: DrawTool; icon: CompassIconName; label: WeaverMessageK
     {tool: 'text', icon: 'format-letter-case', label: 'weaver.image_edit.tool.text'},
     {tool: 'rect', icon: 'checkbox-blank-outline', label: 'weaver.image_edit.tool.rect'},
     {tool: 'ellipse', icon: 'circle-outline', label: 'weaver.image_edit.tool.ellipse'},
+    {tool: 'redact', icon: 'eye-off-outline', label: 'weaver.image_edit.tool.redact'},
 ];
 
 const COLORS = Object.keys(IMAGE_EDIT_COLORS) as DrawColor[];
@@ -52,8 +53,18 @@ const styles = StyleSheet.create({
         height: IMAGE_EDIT_LAYOUT.topBarHeight,
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
         paddingHorizontal: 4,
+    },
+
+    // 3つの枠（追補 §1.2）。左右は同じ幅（flex: 1）で、中央の「元に戻す」の中心が画面の中心になる
+    topSide: {
+        flex: 1,
+    },
+    topLeft: {
+        alignItems: 'flex-start',
+    },
+    topRight: {
+        alignItems: 'flex-end',
     },
     cancel: {
         minHeight: TARGET,
@@ -72,6 +83,12 @@ const styles = StyleSheet.create({
     },
     iconLabel: {
         ...typography('Body', 75),
+    },
+
+    // 道具のラベルは1行に固定し、入りきらないときは字を縮める（6等分で en の「Rectangle」が幅ぎりぎりになるため）
+    toolLabel: {
+        maxWidth: '100%',
+        textAlign: 'center',
     },
     toolBar: {
         height: IMAGE_EDIT_LAYOUT.toolBarHeight,
@@ -163,36 +180,38 @@ export function TopBar({canUndo, hasSelection, cancelDisabled, onCancel, onUndo,
     const t = useWeaverMessage();
     return (
         <View style={styles.topBar}>
-            <Pressable
-                testID='image_edit.cancel'
-                accessibilityRole='button'
-                accessibilityLabel={t('weaver.image_edit.cancel')}
-                accessibilityState={{disabled: cancelDisabled}}
-                disabled={cancelDisabled}
-                onPress={onCancel}
-                style={styles.cancel}
-            >
-                <Text style={[styles.cancelText, cancelDisabled && {color: DISABLED}]}>{t('weaver.image_edit.cancel')}</Text>
-            </Pressable>
-            <View style={styles.row}>
+            <View style={[styles.topSide, styles.topLeft]}>
                 <Pressable
-                    testID='image_edit.undo'
+                    testID='image_edit.cancel'
                     accessibilityRole='button'
-                    accessibilityLabel={t('weaver.image_edit.undo')}
-                    accessibilityState={{disabled: !canUndo}}
-                    disabled={!canUndo}
-                    onPress={onUndo}
-                    style={styles.iconButton}
+                    accessibilityLabel={t('weaver.image_edit.cancel')}
+                    accessibilityState={{disabled: cancelDisabled}}
+                    disabled={cancelDisabled}
+                    onPress={onCancel}
+                    style={styles.cancel}
                 >
-                    <CompassIcon
-                        name='refresh'
-                        size={24}
-                        color={canUndo ? WHITE : DISABLED}
-                    />
-                    <Text style={[styles.iconLabel, {color: canUndo ? WHITE : DISABLED}]}>{t('weaver.image_edit.undo')}</Text>
+                    <Text style={[styles.cancelText, cancelDisabled && {color: DISABLED}]}>{t('weaver.image_edit.cancel')}</Text>
                 </Pressable>
+            </View>
+            <Pressable
+                testID='image_edit.undo'
+                accessibilityRole='button'
+                accessibilityLabel={t('weaver.image_edit.undo')}
+                accessibilityState={{disabled: !canUndo}}
+                disabled={!canUndo}
+                onPress={onUndo}
+                style={styles.iconButton}
+            >
+                <CompassIcon
+                    name='refresh'
+                    size={24}
+                    color={canUndo ? WHITE : DISABLED}
+                />
+                <Text style={[styles.iconLabel, {color: canUndo ? WHITE : DISABLED}]}>{t('weaver.image_edit.undo')}</Text>
+            </Pressable>
 
-                {/* 「削除」の枠は常に確保する（出入りで「元に戻す」の位置が動かない） */}
+            {/* 「削除」の枠は常に確保する（出入りで「元に戻す」の位置が動かない） */}
+            <View style={[styles.topSide, styles.topRight]}>
                 <View style={styles.iconButton}>
                     {hasSelection && (
                         <Pressable
@@ -245,7 +264,14 @@ export function ToolBar({tool, disabled, onSelect}: ToolBarProps) {
                             size={24}
                             color={color}
                         />
-                        <Text style={[styles.iconLabel, {color}]}>{t(def.label)}</Text>
+                        <Text
+                            numberOfLines={1}
+                            adjustsFontSizeToFit={true}
+                            minimumFontScale={0.7}
+                            style={[styles.iconLabel, styles.toolLabel, {color}]}
+                        >
+                            {t(def.label)}
+                        </Text>
                         {selected && <View style={styles.underline}/>}
                     </Pressable>
                 );

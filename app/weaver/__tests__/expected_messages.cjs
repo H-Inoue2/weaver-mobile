@@ -27,7 +27,7 @@ const KEYS = [
     'weaver.settings.language',
     'weaver.profile_image.resize_failed',
     'weaver.pinned_server.unavailable',
-    // K-275（画像を添付する前の編集）: 30キー（詳細設計 §8）
+    // K-275（画像を添付する前の編集）: 31キー（詳細設計 §8＋追補 §3 の tool.redact）
     'weaver.image_edit.title',
     'weaver.image_edit.cancel',
     'weaver.image_edit.attach',
@@ -38,6 +38,7 @@ const KEYS = [
     'weaver.image_edit.tool.text',
     'weaver.image_edit.tool.rect',
     'weaver.image_edit.tool.ellipse',
+    'weaver.image_edit.tool.redact',
     'weaver.image_edit.color.red',
     'weaver.image_edit.color.yellow',
     'weaver.image_edit.color.blue',
@@ -113,6 +114,7 @@ const JA = {
     'weaver.image_edit.tool.text': '文字',
     'weaver.image_edit.tool.rect': '四角',
     'weaver.image_edit.tool.ellipse': '丸',
+    'weaver.image_edit.tool.redact': '黒塗り',
     'weaver.image_edit.color.red': '赤',
     'weaver.image_edit.color.yellow': '黄',
     'weaver.image_edit.color.blue': '青',
@@ -183,6 +185,7 @@ const EN = {
     'weaver.image_edit.tool.text': 'Text',
     'weaver.image_edit.tool.rect': 'Rectangle',
     'weaver.image_edit.tool.ellipse': 'Ellipse',
+    'weaver.image_edit.tool.redact': 'Redact',
     'weaver.image_edit.color.red': 'Red',
     'weaver.image_edit.color.yellow': 'Yellow',
     'weaver.image_edit.color.blue': 'Blue',

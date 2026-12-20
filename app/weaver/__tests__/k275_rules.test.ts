@@ -9,6 +9,7 @@ import {
     buildEditedName,
     countMarks,
     decideImageEdit,
+    hasRedaction,
     sameDrawItems,
     shouldOpenImageEdit,
     toSnapshotSize,
@@ -157,5 +158,22 @@ describe('K275-UT-07 sameDrawItems（D-01。図形配列の構造的な等しさ
     ];
     it.each(rows)('%s', (_name, a, b, expected) => {
         expect(sameDrawItems(a, b)).toBe(expected);
+    });
+});
+
+describe('K275-UT-08 hasRedaction（追補 §2.3 R-4。J-A の判定。type が pen で strokeWidth がちょうど 24＝黒塗りの太さ。色は見ない）', () => {
+    // 24 は追補 §2.1 の固定値（IMAGE_EDIT_REDACT_WIDTH）。太さ3段（2・4・8）に無い値なので、通常のペンと見分けられる
+    type Item = {type: string; strokeWidth?: number; color?: string};
+    const BLACK = 'hsl(0, 0%, 0%)';
+    const rows: Array<[string, Item[], Item | null, boolean]> = [
+        ['a 書き込みなし', [], null, false],
+        ['b 確定済みの pen・24', [{type: 'pen', strokeWidth: 24, color: BLACK}], null, true],
+        ['c 編集中（引数 currentItem）の pen・24 だけ', [], {type: 'pen', strokeWidth: 24, color: BLACK}, true],
+        ['d pen・8（通常のペンの最大の太さ。細くした帯もここ）', [{type: 'pen', strokeWidth: 8, color: BLACK}], null, false],
+        ['e pen 以外・24（矢印）', [{type: 'arrow', strokeWidth: 24}], null, false],
+        ['f pen・24・赤（色は見ない。選んで色だけ変えた帯も当たる）', [{type: 'pen', strokeWidth: 24, color: 'hsl(0, 100%, 50%)'}], null, true],
+    ];
+    it.each(rows)('%s', (_name, done, current, expected) => {
+        expect(hasRedaction(done, current)).toBe(expected);
     });
 });

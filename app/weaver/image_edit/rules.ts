@@ -8,6 +8,7 @@ import {
     IMAGE_EDIT_MAX_LONG_SIDE,
     IMAGE_EDIT_MAX_OUTPUT_PIXELS,
     IMAGE_EDIT_MIN_SHORT_SIDE,
+    IMAGE_EDIT_REDACT_WIDTH,
 } from './constants';
 
 // K-275 の純関数（詳細設計 §6）。React・ネイティブ・描画部品に依存しない。
@@ -125,6 +126,15 @@ export function sameDrawItems(a: readonly unknown[], b: readonly unknown[]): boo
 }
 
 const isEmptyText = (item: MarkItem) => item.type === 'text' && !(item.text || '').trim();
+
+type RedactItem = {type: string; strokeWidth?: number};
+
+// 黒塗りがあるか（追補 R-4。J-A の判定）: type が pen で strokeWidth がちょうど黒塗りの太さの図形が1つ以上。色は見ない
+// （選んで色だけ変えた帯も当たる＝安全側。細くした帯は当たらない＝画面の見た目どおり）
+export function hasRedaction(doneItems: RedactItem[], currentItem: RedactItem | null): boolean {
+    const items = currentItem ? [...doneItems, currentItem] : doneItems;
+    return items.some((item) => item.type === 'pen' && item.strokeWidth === IMAGE_EDIT_REDACT_WIDTH);
+}
 
 // 書き込みの数（§6.5）。空・空白だけの文字は数えない
 export function countMarks(doneItems: MarkItem[], currentItem: MarkItem | null): number {
