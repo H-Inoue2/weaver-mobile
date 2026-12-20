@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Alert, PixelRatio, Platform, StyleSheet, View} from 'react-native';
+import {AccessibilityInfo, Alert, PixelRatio, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import Loading from '@components/loading';
@@ -15,6 +15,7 @@ import {
     IMAGE_EDIT_DEFAULT_COLOR,
     IMAGE_EDIT_DEFAULT_WIDTH,
     IMAGE_EDIT_EXPORT_TIMEOUT_MS,
+    IMAGE_EDIT_GATE_DEBUG,
     IMAGE_EDIT_JPEG_QUALITY,
     IMAGE_EDIT_SIZE_TIMEOUT_MS,
     type DrawColor,
@@ -53,6 +54,22 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
         pointerEvents: 'none',
+    },
+
+    // GATE_DEBUG（関門ビルド専用。main の前に消す）
+    gateRebuild: {
+        position: 'absolute',
+        top: 4,
+        right: 4,
+        minHeight: 44,
+        paddingHorizontal: 12,
+        justifyContent: 'center',
+        backgroundColor: 'rgba(255,0,255,0.7)',
+        borderRadius: 8,
+    },
+    gateRebuildText: {
+        color: '#FFFFFF',
+        fontWeight: '600',
     },
 });
 
@@ -258,7 +275,76 @@ function ImageEditBody() {
             progress: 0,
             loading: true,
         } as unknown as ExtractedFileInfo;
+        if (IMAGE_EDIT_GATE_DEBUG) {
+            showGateResult(edited, fileUri, size);
+            return;
+        }
         finish([edited]);
+    };
+
+    // GATE_DEBUG（関門ビルド専用。main の前に、この関数と呼び出し・定数・下の作り直しボタンを消す）
+    // 書き出し結果（実寸・サイズ・書き込みの数・撮影面の指定）を窓で見せてから、添付するか編集に戻るかを選ぶ
+    const gateShownRef = useRef(false);
+    function showGateResult(edited: ExtractedFileInfo, fileUri: string, size: number) {
+        if (gateShownRef.current || !session) {
+            return;
+        }
+        gateShownRef.current = true;
+        let marks = -1;
+        try {
+            marks = drawRef.current.getMarksCount();
+        } catch {
+            // 数えられなくても表示は続ける
+        }
+        const none = () => null;
+        Promise.all([
+            getImageSize(fileUri, IMAGE_EDIT_SIZE_TIMEOUT_MS).catch(none),
+            getImageSize(toFileUri(session.file.localPath!), IMAGE_EDIT_SIZE_TIMEOUT_MS).catch(none),
+        ]).then(([out, src]) => {
+            if (phaseRef.current !== 'exporting') {
+                return;
+            }
+            const dim = (d: {width: number; height: number} | null) => (d ? `${d.width}x${d.height}` : '不明');
+            const lines = [
+                `出力: ${dim(out)} (${(size / 1024).toFixed(0)} KB)`,
+                `元: ${dim(src)}`,
+                `書き込み数: ${marks}`,
+                `撮影面: ${snapshotSize ? `${snapshotSize.width}x${snapshotSize.height} pt` : '不明'} x 倍率 ${PixelRatio.get()}`,
+            ];
+            Alert.alert(
+                'GATE DEBUG',
+                lines.join('\n'),
+                [
+                    {
+                        text: '編集に戻る',
+                        onPress: () => {
+                            if (phaseRef.current === 'exporting') {
+                                gateShownRef.current = false;
+                                setPhase('editing');
+                            }
+                        },
+                    },
+                    {
+                        text: '添付する',
+                        onPress: () => {
+                            if (phaseRef.current === 'exporting') {
+                                finish([edited]);
+                            }
+                        },
+                    },
+                ],
+                {cancelable: false},
+            );
+        });
+    }
+
+    // GATE_DEBUG: 描画面だけを作り直す（書き込みは Provider に残る。M-11）
+    const handleGateRebuild = () => {
+        if (phaseRef.current !== 'editing') {
+            return;
+        }
+        canvasKeyRef.current += 1;
+        setCanvasKeyState(canvasKeyRef.current);
     };
 
     // ---- 操作 ----
@@ -388,6 +474,16 @@ function ImageEditBody() {
                             onExported={onExported}
                         />
                     </View>
+                )}
+                {IMAGE_EDIT_GATE_DEBUG && editing && (
+                    <Pressable
+                        testID='image_edit.gate_rebuild'
+                        accessibilityRole='button'
+                        onPress={handleGateRebuild}
+                        style={styles.gateRebuild}
+                    >
+                        <Text style={styles.gateRebuildText}>{'作り直し'}</Text>
+                    </Pressable>
                 )}
                 {busy && (
                     <View
