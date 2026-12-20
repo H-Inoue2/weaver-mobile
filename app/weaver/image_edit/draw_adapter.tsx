@@ -15,7 +15,7 @@ import {
     type DrawTool,
     type DrawWidth,
 } from './constants';
-import {countMarks} from './rules';
+import {countMarks, sameDrawItems} from './rules';
 
 // 部品（@archireport/react-native-svg-draw 3.2.2）に触れる唯一のファイル（詳細設計 §4.6）。
 // 部品の内部仕様はここに閉じ込める。部品の型（DrawState・DrawItem）は型定義に届かない（any になる）ので、読む欄だけを自前で宣言する。
@@ -150,8 +150,9 @@ export function useImageEditDraw() {
             return;
         }
         const last = drawState.screenStates[drawState.screenStates.length - 1] || [];
-        const same = last.length === done.length && last.every((item, i) => item === done[i]);
-        if (!same) {
+
+        // 部品は図形を UI→JS で別々に複製して運ぶため、参照は一致しない。中身（構造）で比べる
+        if (!sameDrawItems(last, done)) {
             dispatchDrawStates({type: 'ADD_SCREEN_STATE', currentItem: null});
         }
     }, [drawState.doneItems, drawState.screenStates, dispatchDrawStates]);

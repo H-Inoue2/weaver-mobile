@@ -438,7 +438,10 @@ function ImageEditBody() {
     };
 
     const editing = phase === 'editing';
-    const showCanvas = snapshotSize !== null && (phase === 'editing' || phase === 'exporting' || phase === 'export_failed');
+
+    // closed も面を残す: 閉じるアニメーション（約250ms）の間に画像だけが消えて黒く見えるのを防ぐ。
+    // 入力は editing のときだけ有効、書き出しの結果は exporting のときだけ受けるので、closed で二重の撮影・確定は起きない
+    const showCanvas = snapshotSize !== null && (phase === 'editing' || phase === 'exporting' || phase === 'export_failed' || phase === 'closed');
     const busy = phase === 'loading' || phase === 'exporting';
 
     return (
