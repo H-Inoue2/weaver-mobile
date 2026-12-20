@@ -23,7 +23,7 @@ export const IMAGE_EDIT_OPEN_DELAY_MS = 0;
 
 // 関門ビルド（実機確認）専用のデバッグ表示（詳細設計 §11.2）。関門ビルドの作業ブランチの1コミットだけ true にする。
 // main に入れる前に、この定数と、image_edit.tsx の「GATE_DEBUG」の分岐・直書きの文字をすべて消す。
-export const IMAGE_EDIT_GATE_DEBUG = false;
+export const IMAGE_EDIT_GATE_DEBUG = true;
 
 // 部品の初期値（DrawProvider の色）と同じ書式（カンマ＋空白）で書く
 export const IMAGE_EDIT_COLORS = {
