@@ -2,7 +2,8 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-274 R2（既読表示・アプリ側）: 自分の投稿の本文の下に出す「既読」（詳細設計 §4.7・§5）。
-// 対象でない投稿・チャンネル画面以外では、購読も描画もせず何も返さない（hook を持たない外側で判定）。
+// 対象でない投稿・チャンネル画面とスレッド画面以外では、購読も描画もせず何も返さない（hook を持たない外側で判定）。
+// R3: 返信はスレッド画面だけが対象。値はスレッドのキー（threadScope）で引き、チャンネル画面の値と分ける。
 // 対象の投稿だけ、境界の内側で自分の ID の値を購読する（値が変わった行だけ描き直す。例外はその行が出ないだけ）。
 // 端末DB・ネイティブの部品・useServerUrl に依らない（要るものは post.tsx から props で受ける。上流の post.test.tsx では実物が描かれる）。
 // 押す・長押しの受け口は持たない（押すと、投稿全体の既存の動きになる）。
@@ -15,7 +16,7 @@ import {Screens} from '@constants';
 import {changeOpacity} from '@utils/theme';
 import {typography} from '@utils/typography';
 
-import {isReadReceiptTarget, READ_TEXT_OPACITY, readReceiptText} from '../read_receipt/rules';
+import {isReadReceiptTarget, READ_TEXT_OPACITY, readReceiptText, threadScope} from '../read_receipt/rules';
 import {ReadReceiptStore} from '../read_receipt/store';
 
 import type PostModel from '@typings/database/models/servers/post';
@@ -32,6 +33,7 @@ type RowProps = {
     serverUrl: string;
     theme: Theme;
     post: PostModel;
+    scope: string;
 }
 
 // 描画の例外を受けて何も出さない（S-13・A06-c）。一度落ちたら、その行はそのまま何も出さない
@@ -47,12 +49,11 @@ class ReadReceiptBoundary extends React.Component<{children: ReactNode}, {failed
     }
 }
 
-const ReadReceiptRow = ({serverUrl, theme, post}: RowProps) => {
+const ReadReceiptRow = ({serverUrl, theme, post, scope}: RowProps) => {
     const {locale} = useIntl();
-    const channelId = post.channelId;
     const postId = post.id;
-    const subscribe = useCallback((listener: () => void) => ReadReceiptStore.subscribe(serverUrl, channelId, postId, listener), [serverUrl, channelId, postId]);
-    const getSnapshot = useCallback(() => ReadReceiptStore.getCount(serverUrl, channelId, postId), [serverUrl, channelId, postId]);
+    const subscribe = useCallback((listener: () => void) => ReadReceiptStore.subscribe(serverUrl, scope, postId, listener), [serverUrl, scope, postId]);
+    const getSnapshot = useCallback(() => ReadReceiptStore.getCount(serverUrl, scope, postId), [serverUrl, scope, postId]);
     const count = useSyncExternalStore(subscribe, getSnapshot);
     const style = useMemo(() => ({
         ...typography('Body', 75),
@@ -65,7 +66,7 @@ const ReadReceiptRow = ({serverUrl, theme, post}: RowProps) => {
         return null;
     }
 
-    const {text, label} = readReceiptText(locale, ReadReceiptStore.getIsDirect(serverUrl, channelId), count);
+    const {text, label} = readReceiptText(locale, ReadReceiptStore.getIsDirect(serverUrl, scope), count);
     return (
         <Text
             accessibilityLabel={label}
@@ -79,13 +80,18 @@ const ReadReceiptRow = ({serverUrl, theme, post}: RowProps) => {
 };
 
 const WeaverReadReceipt = ({serverUrl, theme, currentUserId, location, post}: Props) => {
-    let target = false;
+    // 値を引くキー。空なら、この画面のこの投稿は対象でない
+    let scope = '';
     try {
-        target = location === Screens.CHANNEL && isReadReceiptTarget(post, currentUserId);
+        if (location === Screens.CHANNEL && isReadReceiptTarget(post, currentUserId)) {
+            scope = post.channelId;
+        } else if (location === Screens.THREAD && isReadReceiptTarget(post, currentUserId, true)) {
+            scope = threadScope(post.channelId, post.rootId || post.id);
+        }
     } catch {
-        target = false;
+        scope = '';
     }
-    if (!target) {
+    if (!scope) {
         return null;
     }
 
@@ -95,6 +101,7 @@ const WeaverReadReceipt = ({serverUrl, theme, currentUserId, location, post}: Pr
                 serverUrl={serverUrl}
                 theme={theme}
                 post={post}
+                scope={scope}
             />
         </ReadReceiptBoundary>
     );

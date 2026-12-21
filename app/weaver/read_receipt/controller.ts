@@ -5,6 +5,7 @@
 // 契機は要求を直接出さず「予定」を入れる（予定は常に1本）。時計は予定の時刻に1つだけ掛ける。
 // 取得・置き場は ./client・./store を import して使い、時刻は Date.now()・時計は setTimeout・乱数は Math.random() を直接使う。
 // どの入口も戻り値なし・投げない（I-4）。
+// R3: 置き場のキー（scope）は、入口へ送るチャンネル ID と分ける。スレッドの制御は返信も対象にする。
 
 import {fetchReadCounts} from './client';
 import {
@@ -30,6 +31,8 @@ type NewestPost = {id: string; userId: string; createAt: number};
 export class ReadReceiptController {
     private readonly serverUrl: string;
     private readonly channelId: string;
+    private readonly scope: string; // 置き場のキー（既定はチャンネル ID）
+    private readonly allowReplies: boolean;
 
     // 準備（自分の ID・種別）。me が undefined のあいだは準備前で、要求は出ない
     private me: string | undefined;
@@ -52,9 +55,11 @@ export class ReadReceiptController {
     private newest: NewestPost | null = null;
     private disposed = false;
 
-    constructor(serverUrl: string, channelId: string) {
+    constructor(serverUrl: string, channelId: string, opts: {scope?: string; allowReplies?: boolean} = {}) {
         this.serverUrl = serverUrl;
         this.channelId = channelId;
+        this.scope = opts.scope ?? channelId;
+        this.allowReplies = opts.allowReplies ?? false;
     }
 
     setContext({me, isDirect}: {me: string; isDirect: boolean}) {
@@ -144,13 +149,13 @@ export class ReadReceiptController {
         this.clearPlan();
         this.stopUntil = null;
         this.epoch += 1;
-        ReadReceiptStore.close(this.serverUrl, this.channelId);
+        ReadReceiptStore.close(this.serverUrl, this.scope);
     }
 
     // 見えている投稿から対象を数え直す。前に無かった ID が増えたときだけ「すぐ」。0 件になったら予定を消す
     private refreshTargets() {
         const me = this.me;
-        const targets = me ? this.viewable.filter((post) => isReadReceiptTarget(post, me)).map((post) => post.id) : [];
+        const targets = me ? this.viewable.filter((post) => isReadReceiptTarget(post, me, this.allowReplies)).map((post) => post.id) : [];
         const added = targets.some((id) => !this.knownTargets.has(id));
         this.knownTargets = new Set(targets);
         if (targets.length === 0) {
@@ -168,7 +173,7 @@ export class ReadReceiptController {
 
     // 予定を入れてよいか: 準備済み・active・やめていない・対象 1 件以上。外れたら契機は捨てる
     private canPlan(now: number) {
-        return !this.disposed && this.me !== undefined && this.active && !this.isStopped(now) && pickTargetIds(this.viewable, this.me).length > 0;
+        return !this.disposed && this.me !== undefined && this.active && !this.isStopped(now) && pickTargetIds(this.viewable, this.me, this.allowReplies).length > 0;
     }
 
     // jitter: 「ずらして」（今＋乱数×APP_JITTER_MAX）。そうでなければ「すぐ」。どちらも前の要求の開始＋APP_MIN_INTERVAL より前なら、その時刻まで遅らせる
@@ -218,7 +223,7 @@ export class ReadReceiptController {
         if (!this.canPlan(now)) {
             return;
         }
-        const ids = pickTargetIds(this.viewable, this.me);
+        const ids = pickTargetIds(this.viewable, this.me, this.allowReplies);
         const base = this.viewable.find((post) => post.id === ids[0]);
         if (!base) {
             return;
@@ -227,7 +232,7 @@ export class ReadReceiptController {
             return;
         }
 
-        ReadReceiptStore.open(this.serverUrl, this.channelId, this.isDirect);
+        ReadReceiptStore.open(this.serverUrl, this.scope, this.isDirect);
         this.lastStart = now;
 
         // 次の繰り返しは、結果を待たずに、この開始時刻から予定する（失敗の後もすぐには取り直さない）
@@ -237,7 +242,7 @@ export class ReadReceiptController {
 
     // 続ける条件: 1対1 でない、または基準の投稿（対象のうち最も新しいもの）の値が 0
     private shouldRepeat(base: PostModel) {
-        return !this.isDirect || ReadReceiptStore.getCount(this.serverUrl, this.channelId, base.id) === 0;
+        return !this.isDirect || ReadReceiptStore.getCount(this.serverUrl, this.scope, base.id) === 0;
     }
 
     private planNextRepeat(start: number, base: PostModel) {
@@ -273,7 +278,7 @@ export class ReadReceiptController {
 
     private handle(result: ReadCountsResult, ids: string[]) {
         if (result.kind === 'counts') {
-            ReadReceiptStore.apply(this.serverUrl, this.channelId, ids, result.counts);
+            ReadReceiptStore.apply(this.serverUrl, this.scope, ids, result.counts);
         } else if (result.kind === 'unsupported' || result.kind === 'stop') {
             // 期限の起点は、応答を処理した時刻
             this.stopUntil = Date.now() + STOP_EXPIRY;

@@ -3,6 +3,7 @@
 
 // K-274 R2（既読表示・アプリ側）: チャンネル画面から取得の制御へ画面の状態を渡す hook（詳細設計 §4.7）。
 // チャンネル（サーバー URL × チャンネル ID）ごとに制御を1つ。変わったら古い方を dispose して作り直す。
+// R3: スレッド画面の一覧も呼ぶ（threadRootId あり）。下のチャンネル画面の制御とは、置き場のキーを分けて別に持つ。
 // 判断は制御（controller.ts）にあり、ここは渡すだけ。上流の描画の流れの中では、hook の呼び出しと ref の初期化以外は
 // 例外を握って何もしない（I-4。hook の例外はチャンネル画面全体を落とす）。制御の入口は自分で例外を握るので、そのまま呼んでよい。
 // 端末DB は、自分の利用者 ID とチャンネルの種別を1回ずつ読むだけ。書かない。
@@ -19,7 +20,7 @@ import {getCurrentUserId} from '@queries/servers/system';
 import {useCurrentScreen} from '@store/navigation_store';
 
 import {ReadReceiptController} from './controller';
-import {isChannelOnTop, swallow} from './rules';
+import {isReceiptScreenOnTop, swallow, threadScope} from './rules';
 
 import type PostModel from '@typings/database/models/servers/post';
 import type {ViewToken} from 'react-native';
@@ -39,9 +40,10 @@ const prepare = async (serverUrl: string, channelId: string, controller: ReadRec
     controller.setContext({me, isDirect: channel.type === General.DM_CHANNEL});
 };
 
-const createController = (serverUrl: string, channelId: string, state: {cancelled: boolean}) => {
+const createController = (serverUrl: string, channelId: string, state: {cancelled: boolean}, threadRootId?: string) => {
     try {
-        const controller = new ReadReceiptController(serverUrl, channelId);
+        const opts = threadRootId ? {scope: threadScope(channelId, threadRootId), allowReplies: true} : undefined;
+        const controller = new ReadReceiptController(serverUrl, channelId, opts);
         prepare(serverUrl, channelId, controller, state).catch(() => undefined);
         return controller;
     } catch {
@@ -68,14 +70,14 @@ const watchConnection = (serverUrl: string, onConnected: () => void): Subscripti
 };
 
 // 戻り値の関数は作り直されない。見えている投稿の報告（onViewableItemsChanged の引数）を受ける
-export const useWeaverReadReceipts = (channelId: string, posts: PostModel[]): ((viewableItems: ViewToken[]) => void) => {
+export const useWeaverReadReceipts = (channelId: string, posts: PostModel[], threadRootId?: string): ((viewableItems: ViewToken[]) => void) => {
     const serverUrl = useServerUrl();
     const appState = useAppState();
     const screen = useCurrentScreen();
     const isTablet = useIsTablet();
     const controllerRef = useRef<ReadReceiptController | null>(null);
 
-    const active = appState === 'active' && isChannelOnTop(screen, isTablet);
+    const active = appState === 'active' && isReceiptScreenOnTop(screen, isTablet, Boolean(threadRootId));
     const inBackground = appState === 'background';
     const newestId = posts[0]?.id;
     const newestUserId = posts[0]?.userId;
@@ -84,7 +86,7 @@ export const useWeaverReadReceipts = (channelId: string, posts: PostModel[]): ((
     // 制御の作成と準備。以下の effect は、これより後に宣言する（同じ描画の中で、作成の後に動く）
     useEffect(() => {
         const state = {cancelled: false};
-        const controller = createController(serverUrl, channelId, state);
+        const controller = createController(serverUrl, channelId, state, threadRootId);
         controllerRef.current = controller;
 
         return () => {
@@ -94,32 +96,32 @@ export const useWeaverReadReceipts = (channelId: string, posts: PostModel[]): ((
                 controllerRef.current = null;
             }
         };
-    }, [serverUrl, channelId]);
+    }, [serverUrl, channelId, threadRootId]);
 
-    // 「アプリが active」かつ「チャンネル画面が一番上」
+    // 「アプリが active」かつ「この制御の画面（チャンネルかスレッド）が一番上」
     useEffect(() => {
         controllerRef.current?.setActive(active);
-    }, [serverUrl, channelId, active]);
+    }, [serverUrl, channelId, threadRootId, active]);
 
     // 背景に入ったら値を捨てる（inactive は取得を止めるだけで値は残す）
     useEffect(() => {
         if (inBackground) {
             controllerRef.current?.reset();
         }
-    }, [serverUrl, channelId, inBackground]);
+    }, [serverUrl, channelId, threadRootId, inBackground]);
 
     useEffect(() => {
         const subscription = watchConnection(serverUrl, () => controllerRef.current?.onConnected());
 
         return () => subscription?.unsubscribe();
-    }, [serverUrl, channelId]);
+    }, [serverUrl, channelId, threadRootId]);
 
     // 同じチャンネルで他人の投稿を受けた（posts の先頭が変わった）
     useEffect(() => {
         if (newestId && newestUserId !== undefined && newestCreateAt !== undefined) {
             controllerRef.current?.onNewestPost({id: newestId, userId: newestUserId, createAt: newestCreateAt});
         }
-    }, [serverUrl, channelId, newestId, newestUserId, newestCreateAt]);
+    }, [serverUrl, channelId, threadRootId, newestId, newestUserId, newestCreateAt]);
 
     return useCallback((viewableItems: ViewToken[]) => {
         swallow(() => {

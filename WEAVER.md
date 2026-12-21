@@ -121,8 +121,9 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/screens/home/channel_list/categories_list/header/index.ts` | 同じ定数が `false` の間、ホームのサーバー名の横の警告アイコンを止める。注意: 次の K-39 の記述が K-120 で古くなった（ソースは変えない。`true` に戻せば再び正しい）: `app/utils/push_proxy.ts` L24（コメント「ヘッダーの警告アイコン…は従来どおり状態を示す」）、`app/weaver/__tests__/push_proxy_connect_alert.test.ts` L6・L56・L82、`app/utils/push_proxy.test.ts` L74。K-120 |
 | `app/actions/websocket/posts.ts` | 新着で設定するメッセージ数を、チャンネルを既読にした後の最初の1件目から数え直す（既読前の件数を引き継がない）。見えているチャンネル・未読のままのチャンネルは現行どおり積み増し（`app/weaver/unread_badge.ts` の `getNextMessageCount`。K-172） |
 | `app/components/channel_item/index.ts` | チャンネル一覧の各行の数字を、メンション数だけでなく、通常のチャンネルの未読の件数（件数とメンション数の大きい方）も数える（`app/weaver/unread_badge.ts` の `getChannelBadgeCount`。DM・GM・ミュートは現行どおりメンション数。K-172） |
-| `app/components/post_list/post/post.tsx` | チャンネル画面の自分の投稿の本文の下（返信数の上）に、既読の表示の部品（`app/weaver/components/read_receipt.tsx`）を1つ差し込んだ（K-274）。対象でない投稿・チャンネル画面以外では何も描かない |
+| `app/components/post_list/post/post.tsx` | チャンネル画面の自分の投稿の本文の下（返信数の上）に、既読の表示の部品（`app/weaver/components/read_receipt.tsx`）を1つ差し込んだ（K-274）。対象でない投稿・チャンネル画面とスレッド画面以外では何も描かない |
 | `app/screens/channel/channel_post_list/channel_post_list.tsx` | 見えている投稿の報告を、既読の取得の制御（`app/weaver/read_receipt/use_read_receipts.ts`）へ渡す hook を1回呼ぶ（K-274）。既存の「既読にする」「古い投稿の読み込み」は変えていない |
+| `app/screens/thread/thread_post_list/thread_post_list.tsx` | スレッド画面でも、見えている投稿の報告を既読の取得の制御へ渡す hook を1回呼ぶ（K-274）。自分の返信にも既読を出すため。上流の既読・フォローの処理は変えていない |
 | `app/screens/home/tab_bar/home.tsx` | ホームタブの数字とアプリのアイコンの合計を、自社の購読（`app/weaver/unread_badge_subscription.ts`）の値に替える。通常のチャンネルの未読も数える（一度も開いていないチャンネルは足さない＝K-172/R3）。サーバー一覧のボタンが使う共有の購読は変えない（K-172） |
 | `ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift` | アプリが起動していない間に届いた通知・既読で通知を消したときのアイコンの数字の集計（`getChannelMentions` の SQL）を、通常のチャンネルの未読も数える規則（`app/weaver/unread_badge.ts` と同じ。一度も開いていないチャンネルは足さない＝K-172/R3）に替える。SUM の型は Int64・Double の両方を受ける（K-172） |
 

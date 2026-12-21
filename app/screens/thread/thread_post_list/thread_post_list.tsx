@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-274, 2026-12): passes the viewable posts of the thread to the read receipt controller (useWeaverReadReceipts in app/weaver/read_receipt/use_read_receipts.ts).
+
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 
@@ -16,6 +18,8 @@ import useDidMount from '@hooks/did_mount';
 import {useFetchingThreadState} from '@hooks/fetching_thread';
 import {useDebounce} from '@hooks/utils';
 import {isMinimumServerVersion} from '@utils/helpers';
+
+import {useWeaverReadReceipts} from '../../../weaver/read_receipt/use_read_receipts';
 
 import type PostModel from '@typings/database/models/servers/post';
 import type ThreadModel from '@typings/database/models/servers/thread';
@@ -69,6 +73,7 @@ const ThreadPostList = ({
     const threadPosts = useMemo(() => {
         return [...posts, rootPost];
     }, [posts, rootPost]);
+    const reportViewableToReadReceipts = useWeaverReadReceipts(rootPost.channelId, threadPosts, rootPost.id);
 
     // If CRT is enabled, mark the thread as read on mount.
     useDidMount(() => {
@@ -111,6 +116,7 @@ const ThreadPostList = ({
             lastViewedAt={lastViewedAt}
             location={Screens.THREAD}
             onEndReached={onEndReached}
+            onViewableItemsChanged={reportViewableToReadReceipts}
             posts={threadPosts}
             rootId={rootPost.id}
             shouldShowJoinLeaveMessages={false}

@@ -2,6 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-274 R2（既読表示・アプリ側）: 定数と、状態を持たない判定（詳細設計 §3.2・§4.1・§4.3・§4.5・§5.2）。
+// R3（スレッド画面。K274_R3_スレッド既読_設計.md §6）: 返信を対象にする指定・置き場のキー・画面の判定。
 // 端末DB・通信・時計・乱数には触れない。
 
 import {Screens} from '@constants';
@@ -58,12 +59,12 @@ export const swallow = (fn: () => void) => {
     }
 };
 
-// 取得と表示で同じ判定を使う（§4.1）
-export const isReadReceiptTarget = (post: PostModel, currentUserId: string | undefined): boolean => {
+// 取得と表示で同じ判定を使う（§4.1）。返信はスレッド画面だけが対象にする（allowReplies）
+export const isReadReceiptTarget = (post: PostModel, currentUserId: string | undefined, allowReplies = false): boolean => {
     if (!currentUserId || post.userId !== currentUserId) {
         return false;
     }
-    if (post.rootId || post.type !== '') {
+    if ((post.rootId && !allowReplies) || post.type !== '') {
         return false;
     }
     if (post.props?.from_webhook === 'true' || isPostPendingOrFailed(post) || post.deleteAt !== 0) {
@@ -73,10 +74,10 @@ export const isReadReceiptTarget = (post: PostModel, currentUserId: string | und
 };
 
 // 送る ID: 見えている自分の対象の投稿を作成時刻の新しい順に最大 READ_MAX_POSTS 件。重複は除く
-export const pickTargetIds = (posts: PostModel[], currentUserId: string | undefined): string[] => {
+export const pickTargetIds = (posts: PostModel[], currentUserId: string | undefined, allowReplies = false): string[] => {
     const seen = new Set<string>();
     const targets = posts.filter((post) => {
-        if (!isReadReceiptTarget(post, currentUserId) || seen.has(post.id)) {
+        if (!isReadReceiptTarget(post, currentUserId, allowReplies) || seen.has(post.id)) {
             return false;
         }
         seen.add(post.id);
@@ -117,6 +118,14 @@ export const repeatInterval = (elapsed: number): number | null => {
 export const isChannelOnTop = (screen: string | undefined, isTablet: boolean): boolean => {
     return screen === Screens.CHANNEL || (isTablet && screen === Screens.CHANNEL_LIST);
 };
+
+// 「画面が一番上」: スレッドの制御はスレッド画面、それ以外はチャンネル画面で見る
+export const isReceiptScreenOnTop = (screen: string | undefined, isTablet: boolean, inThread: boolean): boolean => {
+    return inThread ? screen === Screens.THREAD : isChannelOnTop(screen, isTablet);
+};
+
+// スレッドの値の置き場のキー。チャンネル ID は英数字だけなので、チャンネルのキーと重ならない
+export const threadScope = (channelId: string, rootId: string): string => `${channelId}:${rootId}`;
 
 // 表示の文字と読み上げ。`{count}` は文言の仕組みが置き換えないので、ここで数字にする（D-07）。
 // 1対1 は「既読」だけ（読み上げもその文字）。それ以外は「既読 N」と、読み上げ用の「既読 N人」。
