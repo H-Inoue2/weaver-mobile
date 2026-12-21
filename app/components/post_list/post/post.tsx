@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-274, 2026-12): shows the read receipt (WeaverReadReceipt in app/weaver/components/read_receipt.tsx) under the message body of the user's own posts in the channel screen.
+
 import React, {type ReactNode, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {type StyleProp, View, type ViewStyle, TouchableHighlight, type LayoutChangeEvent} from 'react-native';
@@ -32,6 +34,8 @@ import {hasJumboEmojiOnly} from '@utils/emoji/helpers';
 import {dismissKeyboard} from '@utils/keyboard';
 import {fromAutoResponder, isFromWebhook, isPostFailed, isPostPendingOrFailed, isSystemMessage} from '@utils/post';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+
+import WeaverReadReceipt from '../../../weaver/components/read_receipt';
 
 import Avatar from './avatar';
 import Body from './body';
@@ -480,6 +484,13 @@ const Post = ({
                         <View style={rightColumnStyle}>
                             {header}
                             {body}
+                            <WeaverReadReceipt
+                                serverUrl={serverUrl}
+                                theme={theme}
+                                currentUserId={currentUser?.id}
+                                location={location}
+                                post={post}
+                            />
                             {footer}
                         </View>
                         {unreadDot}

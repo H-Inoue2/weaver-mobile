@@ -62,6 +62,9 @@ export const WEAVER_MESSAGES = {
         'weaver.image_edit.export_failed.attach_original': 'Attach without editing',
         'weaver.image_edit.export_failed.back': 'Back to editing',
         'weaver.image_edit.hint': 'Choose a tool below to draw on the image',
+        'weaver.read_receipt.read': 'Read',
+        'weaver.read_receipt.read_count': 'Read {count}',
+        'weaver.read_receipt.read_count_a11y': 'Read by {count}',
     },
     ja: {
         'weaver.sso_login': 'Weaverでログイン',
@@ -117,6 +120,9 @@ export const WEAVER_MESSAGES = {
         'weaver.image_edit.export_failed.attach_original': '編集せずに添付',
         'weaver.image_edit.export_failed.back': '編集に戻る',
         'weaver.image_edit.hint': '下の道具を選ぶと、画像に書き込めます',
+        'weaver.read_receipt.read': '既読',
+        'weaver.read_receipt.read_count': '既読 {count}',
+        'weaver.read_receipt.read_count_a11y': '既読 {count}人',
     },
 };
 

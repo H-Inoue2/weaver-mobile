@@ -451,8 +451,14 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'NOTICE.txt',
             'package.json',
             'package-lock.json',
+
+            // K-274: 新規の自社 TS 6件（read_receipt/ の5件と表示の部品）・上流 2件（案件別の名指し。k274_ の新規テスト・補助 .cjs は接頭辞で許可）
+            ...['rules', 'store', 'client', 'controller', 'use_read_receipts'].map((f) => `app/weaver/read_receipt/${f}.ts`),
+            'app/weaver/components/read_receipt.tsx',
+            'app/components/post_list/post/post.tsx',
+            'app/screens/channel/channel_post_list/channel_post_list.tsx',
         ]);
-        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_');
+        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_') || n.startsWith('app/weaver/__tests__/k274_');
         expect([...names].filter((n) => !allowed.has(n) && !k172Test(n))).toEqual([]);
         for (const z of ['app/weaver/__tests__/release_guard.test.ts', 'app/weaver/__tests__/android_shared_only.test.ts', APPD_REL]) {
             expect([z, names.has(z)]).toEqual([z, false]);

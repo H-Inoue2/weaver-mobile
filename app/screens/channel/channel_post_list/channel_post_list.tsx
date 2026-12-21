@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-274, 2026-12): passes the viewable posts of the channel to the read receipt controller (useWeaverReadReceipts in app/weaver/read_receipt/use_read_receipts.ts).
+
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {type StyleProp, StyleSheet, type ViewStyle, type ViewToken, DeviceEventEmitter} from 'react-native';
 import {type Edge, SafeAreaView} from 'react-native-safe-area-context';
@@ -16,6 +18,8 @@ import useDidMount from '@hooks/did_mount';
 import useDidUpdate from '@hooks/did_update';
 import {useDebounce} from '@hooks/utils';
 import EphemeralStore from '@store/ephemeral_store';
+
+import {useWeaverReadReceipts} from '../../../weaver/read_receipt/use_read_receipts';
 
 import Intro from './intro';
 
@@ -48,6 +52,7 @@ const ChannelPostList = ({
     const canLoadPost = useRef(true);
     const [fetchingPosts, setFetchingPosts] = useState(EphemeralStore.isLoadingMessagesForChannel(serverUrl, channelId));
     const oldPostsCount = useRef<number>(posts.length);
+    const reportViewableToReadReceipts = useWeaverReadReceipts(channelId, posts);
 
     const handleEndReached = useCallback(async () => {
         if (!fetchingPosts && canLoadPostsBefore.current && posts.length) {
@@ -120,6 +125,8 @@ const ChannelPostList = ({
     });
 
     const onViewablePostsChanged = useCallback((viewableItems: ViewToken[]) => {
+        reportViewableToReadReceipts(viewableItems);
+
         // assuming posts were queried in ascending order.
         for (let i = viewableItems.length - 1; i >= 0; i--) {
             const {item, isViewable} = viewableItems[i];
@@ -129,7 +136,7 @@ const ChannelPostList = ({
             }
         }
         EphemeralStore.setCurrentChannelOldestVisibleCreateAt(undefined);
-    }, []);
+    }, [reportViewableToReadReceipts]);
 
     const intro = useMemo(() => (<Intro channelId={channelId}/>), [channelId]);
 

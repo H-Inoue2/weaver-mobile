@@ -201,7 +201,13 @@ describe('ソース変更（詳細設計 §2.2）', () => {
             'app/routes/(modals)/image_edit.tsx',
             'NOTICE.txt',
         ];
-        const exceptions = new Set(['WEAVER.md', '.gitignore', '.gitattributes', 'package.json', 'package-lock.json', ...k114Upstream, ...k120Upstream, ...k139Ios, ...k172Ios, ...k172Upstream, ...k275Upstream]);
+
+        // K-274（既読表示）が正当に変える上流2ファイル（案件別の配列。ほかの案件と共有しない）。投稿の右の列の部品1つ・チャンネル画面の hook 1回
+        const k274Upstream = [
+            'app/components/post_list/post/post.tsx',
+            'app/screens/channel/channel_post_list/channel_post_list.tsx',
+        ];
+        const exceptions = new Set(['WEAVER.md', '.gitignore', '.gitattributes', 'package.json', 'package-lock.json', ...k114Upstream, ...k120Upstream, ...k139Ios, ...k172Ios, ...k172Upstream, ...k275Upstream, ...k274Upstream]);
         const outside = [...names].filter((n) => !allowedPrefix.test(n) && !exceptions.has(n) && !/^\.claude\//.test(n));
         expect(outside).toEqual([]);
         const ga = lineDiff(baseText('.gitattributes'), s.read('.gitattributes'));

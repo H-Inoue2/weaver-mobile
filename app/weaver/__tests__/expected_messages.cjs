@@ -59,6 +59,10 @@ const KEYS = [
     'weaver.image_edit.export_failed.attach_original',
     'weaver.image_edit.export_failed.back',
     'weaver.image_edit.hint',
+    // K-274（既読表示）: 3キー（詳細設計 §5.2）
+    'weaver.read_receipt.read',
+    'weaver.read_receipt.read_count',
+    'weaver.read_receipt.read_count_a11y',
 ];
 
 const JA = {
@@ -135,6 +139,9 @@ const JA = {
     'weaver.image_edit.export_failed.attach_original': '編集せずに添付',
     'weaver.image_edit.export_failed.back': '編集に戻る',
     'weaver.image_edit.hint': '下の道具を選ぶと、画像に書き込めます',
+    'weaver.read_receipt.read': '既読',
+    'weaver.read_receipt.read_count': '既読 {count}',
+    'weaver.read_receipt.read_count_a11y': '既読 {count}人',
     'weaver.notification_notice.body_no_docs': '通知が届きませんか？まず、すべての端末にテスト通知を送って、正常に届くか確認してください。解決しない場合は、管理者にお問い合わせください。',
 };
 
@@ -206,6 +213,9 @@ const EN = {
     'weaver.image_edit.export_failed.attach_original': 'Attach without editing',
     'weaver.image_edit.export_failed.back': 'Back to editing',
     'weaver.image_edit.hint': 'Choose a tool below to draw on the image',
+    'weaver.read_receipt.read': 'Read',
+    'weaver.read_receipt.read_count': 'Read {count}',
+    'weaver.read_receipt.read_count_a11y': 'Read by {count}',
     'weaver.notification_notice.body_no_docs': 'Not receiving notifications? Start by sending a test notification to all your devices to check if they’re working as expected. If issues persist, please contact your administrator.',
 };
 
