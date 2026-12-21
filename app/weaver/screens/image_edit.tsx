@@ -22,12 +22,13 @@ import {
     type DrawColor,
     type DrawTool,
     type DrawWidth,
+    type ImageEditDiagOpening,
 } from '../image_edit/constants';
 import {ImageEditCanvas, ImageEditDrawProvider, useImageEditDraw} from '../image_edit/draw_adapter';
 import {getFileSize, getImageSize, toFileUri} from '../image_edit/file_io';
 import {buildEditedName, decideImageEdit, toSnapshotSize} from '../image_edit/rules';
 import {deliverImageEditResult, endImageEditSession, getImageEditSession} from '../image_edit/session';
-import {BottomBar, ColorBar, DiagPanel, DiagRawPen, ToolBar, TopBar, useImageEditDiag, type DiagMode} from '../image_edit/toolbars';
+import {BottomBar, ColorBar, DiagPanel, DiagRawSurface, ToolBar, TopBar, useImageEditDiag, type DiagMode} from '../image_edit/toolbars';
 import {useWeaverMessage} from '../messages';
 
 // SCR-01 画像の編集画面（詳細設計 §5）。
@@ -74,13 +75,13 @@ const styles = StyleSheet.create({
     },
 });
 
-function ImageEditBody() {
+function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
     const t = useWeaverMessage();
     const tRef = useRef(t);
     tRef.current = t;
     const insets = useSafeAreaInsets();
     const draw = useImageEditDraw();
-    const diag = useImageEditDiag(); // IMAGE_EDIT_DIAG（診断ビルド D1 専用）
+    const diag = useImageEditDiag(diagOpening); // IMAGE_EDIT_DIAG（診断ビルド D2 専用）
     const drawRef = useRef(draw);
     drawRef.current = draw;
 
@@ -349,14 +350,18 @@ function ImageEditBody() {
         setCanvasKeyState(canvasKeyRef.current);
     };
 
-    // IMAGE_EDIT_DIAG（診断ビルド D1 専用）: モードを変えて数字を0に戻し、描画面を作り直す（前のモードの状態を持ち越さない）
+    // IMAGE_EDIT_DIAG（診断ビルド D2 専用）: モードを変える（数字は0に戻さない）。部品（1・2）と素（3〜5）の間の切替だけ、描画面を入れ替える
+    // （1↔2・3〜5の間では作り直さない。3〜5の間は、描いた線を残して、1枚の写真に3色を写す）
     const handleDiagMode = (next: DiagMode) => {
         if (phaseRef.current !== 'editing') {
             return;
         }
+        const crossing = (diag.mode >= 3) !== (next >= 3);
         diag.selectMode(next);
-        canvasKeyRef.current += 1;
-        setCanvasKeyState(canvasKeyRef.current);
+        if (crossing) {
+            canvasKeyRef.current += 1;
+            setCanvasKeyState(canvasKeyRef.current);
+        }
     };
 
     // ---- 操作 ----
@@ -456,11 +461,15 @@ function ImageEditBody() {
     const showCanvas = snapshotSize !== null && (phase === 'editing' || phase === 'exporting' || phase === 'export_failed' || phase === 'closed');
     const busy = phase === 'loading' || phase === 'exporting';
 
+    // IMAGE_EDIT_DIAG: 開き方 M・C は画面の上端まで使うので、iOS でも上の余白を入れる（S はシートなので 0）
+    const diagFullScreen = IMAGE_EDIT_DIAG && diagOpening !== 'S';
+    const topInset = Platform.OS === 'ios' && !diagFullScreen ? 0 : insets.top;
+
     return (
         <View
             style={[
                 styles.container,
-                {paddingTop: Platform.OS === 'ios' ? 0 : insets.top, paddingBottom: insets.bottom},
+                {paddingTop: topInset, paddingBottom: insets.bottom},
             ]}
         >
             <TopBar
@@ -479,12 +488,13 @@ function ImageEditBody() {
                         accessibilityLabel={t('weaver.image_edit.canvas')}
                         testID='image_edit.canvas'
                         style={styles.canvasArea}
+                        {...(IMAGE_EDIT_DIAG && diag.store ? diag.store.touchProps : {})}
                     >
                         {IMAGE_EDIT_DIAG && diag.store && diag.mode >= 3 ? (
-                            <DiagRawPen
+                            <DiagRawSurface
                                 key={canvasKey}
                                 uri={toFileUri(session.file.localPath!)}
-                                variant={diag.mode as 3 | 4}
+                                mode={diag.mode as 3 | 4 | 5}
                                 inputEnabled={editing && tool !== null}
                                 store={diag.store}
                             />
@@ -553,10 +563,11 @@ function ImageEditBody() {
     );
 }
 
-export default function ImageEditScreen() {
+// diagOpening: 診断ビルド D2 専用（開き方 S・M・C。診断専用ルートが渡す。既定は S＝現行のルート）
+export default function ImageEditScreen({diagOpening = 'S'}: {diagOpening?: ImageEditDiagOpening}) {
     return (
         <ImageEditDrawProvider>
-            <ImageEditBody/>
+            <ImageEditBody diagOpening={diagOpening}/>
         </ImageEditDrawProvider>
     );
 }

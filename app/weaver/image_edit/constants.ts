@@ -25,9 +25,17 @@ export const IMAGE_EDIT_OPEN_DELAY_MS = 0;
 // main に入れる前に、この定数と、image_edit.tsx の「GATE_DEBUG」の分岐・直書きの文字をすべて消す。
 export const IMAGE_EDIT_GATE_DEBUG = true;
 
-// 診断ビルド D1 専用（K-275「描いても画面に出ない」の切り分け。詳細は toolbars.tsx 末尾の IMAGE_EDIT_DIAG のブロック）。
-// 画面の隅に数字とモード切替ボタンを出す。main に入れる前に、この定数と、各所の「IMAGE_EDIT_DIAG」の分岐・ブロック・パッチの診断部をすべて消す。
+// 診断ビルド D2 専用（K-275「描いても画面に出ない」の切り分け。詳細は toolbars.tsx 末尾の IMAGE_EDIT_DIAG のブロック）。
+// 画面に数字とモード・開き方の切替ボタンを出す。main に入れる前に、この定数と、下の開き方の変数と、各所の「IMAGE_EDIT_DIAG」の分岐・ブロック・パッチの診断部・診断専用ルートをすべて消す。
 export const IMAGE_EDIT_DIAG = true;
+
+// 診断の「開き方」: S＝シート（現行）／M＝シートなしのモーダル／C＝通常の全画面。「次に開くとき」の開き方を、診断の表示のボタンで切り替える（intercept.ts が読む）
+export type ImageEditDiagOpening = 'S' | 'M' | 'C';
+let imageEditDiagNextOpening: ImageEditDiagOpening = 'S';
+export const getImageEditDiagNextOpening = (): ImageEditDiagOpening => imageEditDiagNextOpening;
+export const setImageEditDiagNextOpening = (opening: ImageEditDiagOpening) => {
+    imageEditDiagNextOpening = opening;
+};
 
 // 部品の初期値（DrawProvider の色）と同じ書式（カンマ＋空白）で書く
 export const IMAGE_EDIT_COLORS = {

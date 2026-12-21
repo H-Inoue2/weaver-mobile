@@ -1,8 +1,9 @@
 // Copyright (c) 2026-present H.I. MET Architect (Weaver). See LICENSE.txt for license information.
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 import {Image, PanResponder, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import {makeMutable} from 'react-native-reanimated';
 
 import Button from '@components/button';
@@ -17,9 +18,12 @@ import {
     IMAGE_EDIT_DIAG,
     IMAGE_EDIT_LAYOUT,
     IMAGE_EDIT_WIDTHS,
+    getImageEditDiagNextOpening,
+    setImageEditDiagNextOpening,
     type DrawColor,
     type DrawTool,
     type DrawWidth,
+    type ImageEditDiagOpening,
 } from './constants';
 
 // 編集画面の操作部品（見た目だけ。状態は持たない。詳細設計 §9）。
@@ -352,111 +356,218 @@ export function BottomBar({showWidths, width, onSelectWidth, attachDisabled, att
 }
 
 // =====================================================================================================================
-// IMAGE_EDIT_DIAG（診断ビルド D1 専用。K-275「描いても出ない」の切り分け。全部まとめて外す）
-// 外すとき（4か所）: ①このブロックと、上の import の IMAGE_EDIT_DIAG 関連 ②image_edit.tsx の「IMAGE_EDIT_DIAG」の分岐
-// ③constants.ts の IMAGE_EDIT_DIAG ④部品パッチの「IMAGE_EDIT_DIAG」のコメントのある所（DrawPad.tsx・index.tsx。モード②で採用なら PT-6 として残す）。
-// 仕組み: 数える入れ物（store）を globalThis.__IMAGE_EDIT_DIAG__ に置き、部品パッチが数える。モード③④は部品を使わない最小のペン。
+// IMAGE_EDIT_DIAG（診断ビルド D2 専用。K-275「描いても出ない」の切り分け。全部まとめて外す）
+// 外すとき（5か所）: ①このブロックと、上の import の IMAGE_EDIT_DIAG 関連（他で使わなくなる Image・PanResponder・makeMutable・
+//   useImperativeHandle・useMemo・Gesture・GestureDetector も）②image_edit.tsx の「IMAGE_EDIT_DIAG」の分岐（開き方の props・上の余白・触の数え）
+// ③constants.ts の IMAGE_EDIT_DIAG と、開き方（次に開く方）の変数 ④部品パッチの「IMAGE_EDIT_DIAG」のコメントのある所（DrawPad.tsx・index.tsx。
+//   モード2採用なら PT-6 として残す）⑤intercept.ts の診断の分岐と、診断専用ルート2つ（app/routes/(bottom_sheet)/image_edit_diag.tsx・
+//   app/routes/(authenticated)/image_edit_diag.tsx）。
+// 仕組み: 数える入れ物（store。開き方×モードのマスごとの数字。アプリを終了するまで積み上げ、切替でも0に戻さない）を globalThis.__IMAGE_EDIT_DIAG__ に置く。
+//   部品パッチは、UI スレッドで数えた値を、線の終わり（onFinalize）に runOnJS で JS へ渡す（JS から共有値を読まない）。
+//   モード3〜5は部品を使わない最小のペン（3＝PanResponder・赤／4＝gesture-handler の JS コールバック・黄／5＝同・青で、動くたびに足す）。
 // =====================================================================================================================
 
-export type DiagMode = 1 | 2 | 3 | 4;
+export type DiagMode = 1 | 2 | 3 | 4 | 5;
+
+type Quad = [number, number, number, number];
+
+// 開き方×モードの1マス分の数字
+type DiagCell = {
+
+    // 触: 画面側の指のイベント（開始・移動・終了・取消し）。入力の方式に依らず全モードで数える
+    touch: Quad;
+
+    // 認: 入力の方式側（始・動・終・消）。1・2＝部品の onStart・onUpdate・onEnd（成功／失敗）／3＝PanResponder の grant・move・release・terminate／4・5＝gesture-handler の onStart・onUpdate・onEnd（成功／失敗）
+    auth: Quad;
+
+    // 届: 途中の図形の写しが JS に届いた回数（1・2 だけ）／描: 描き直した回数／点: 最後の線の点の数
+    recv: number;
+    draw: number;
+    pts: number;
+};
 
 export type DiagStore = {
+
+    // この画面の開き方（画面が開いたときに決まる）／いまのモード
+    opening: ImageEditDiagOpening;
     mode: DiagMode;
 
-    // 指の動き（UI スレッドの onUpdate）の回数。共有値（UI スレッドから足す）。③④では JS の指の動きの回数
-    ui: {value: number};
+    // 部品パッチが使う: モード2で描画要素を作り直すための通し番号
+    seq: number;
+    cells: Record<string, DiagCell>;
 
-    // 途中の図形の写しが JS に届いた回数／最後に届いた点の数／写しの子部品が描き直した回数／最後に届いた図形の種類
-    recv: number;
-    pts: number;
-    draw: number;
-    type: string;
+    // 部品パッチが使う: UI スレッドの累計（始・動・終（成功）・終（失敗））。JS からは読まず、onFinalize の引数で受け取る
+    ghS: {value: number};
+    ghU: {value: number};
+    ghOk: {value: number};
+    ghNg: {value: number};
+    ghFlush: (s: number, u: number, ok: number, ng: number) => void;
+    addRecv: (pts: number) => void;
+    addDraw: () => void;
+
+    // いまの開き方×モードのマス（無ければ作る）
+    cell: () => DiagCell;
+    touchProps: {
+        onTouchStart: () => void;
+        onTouchMove: () => void;
+        onTouchEnd: () => void;
+        onTouchCancel: () => void;
+    };
 };
 
 const DIAG_MODE_LABEL: Record<DiagMode, string> = {
+    1: '1 部品・現行',
+    2: '2 部品・取付直し',
+    3: '3 素・PR（赤）',
+    4: '4 素・GH更新（黄）',
+    5: '5 素・GH追記（青）',
+};
+
+const DIAG_MODE_BUTTON: Record<DiagMode, string> = {
     1: '1 現行',
     2: '2 取付直し',
-    3: '3 素・更新',
-    4: '4 素・追記',
+    3: '3 素PR(赤)',
+    4: '4 GH更新(黄)',
+    5: '5 GH追記(青)',
 };
+
+const DIAG_MODES: DiagMode[] = [1, 2, 3, 4, 5];
+
+const NEXT_OPENING: Record<ImageEditDiagOpening, ImageEditDiagOpening> = {S: 'M', M: 'C', C: 'S'};
+const OPENING_LABEL: Record<ImageEditDiagOpening, string> = {S: 'S シート', M: 'M シートなし', C: 'C 全画面'};
+
+const emptyCell = (): DiagCell => ({touch: [0, 0, 0, 0], auth: [0, 0, 0, 0], recv: 0, draw: 0, pts: 0});
+
+function newCounter(): {value: number} {
+    try {
+        return makeMutable(0);
+    } catch {
+        return {value: 0};
+    }
+}
 
 let diagStoreInstance: DiagStore | null = null;
 
 function getDiagStore(): DiagStore {
     if (!diagStoreInstance) {
-        let ui: {value: number};
-        try {
-            ui = makeMutable(0);
-        } catch {
-            ui = {value: 0};
-        }
-        diagStoreInstance = {mode: 1, ui, recv: 0, pts: 0, draw: 0, type: '-'};
+        const last: Quad = [0, 0, 0, 0];
+        const store: DiagStore = {
+            opening: 'S',
+            mode: 1,
+            seq: 0,
+            cells: {},
+            ghS: newCounter(),
+            ghU: newCounter(),
+            ghOk: newCounter(),
+            ghNg: newCounter(),
+
+            // 累計の差を、いまのマスの「認」へ足す（部品が JS へ渡した値。切替の前後で0に戻さない）
+            ghFlush: (s, u, ok, ng) => {
+                const c = store.cell();
+                c.auth[0] += s - last[0];
+                c.auth[1] += u - last[1];
+                c.auth[2] += ok - last[2];
+                c.auth[3] += ng - last[3];
+                last[0] = s;
+                last[1] = u;
+                last[2] = ok;
+                last[3] = ng;
+            },
+            addRecv: (pts) => {
+                store.seq += 1;
+                const c = store.cell();
+                c.recv += 1;
+                c.pts = pts;
+            },
+            addDraw: () => {
+                store.cell().draw += 1;
+            },
+            cell: () => {
+                const key = `${store.opening}${store.mode}`;
+                if (!store.cells[key]) {
+                    store.cells[key] = emptyCell();
+                }
+                return store.cells[key];
+            },
+            touchProps: {
+                onTouchStart: () => {
+                    store.cell().touch[0] += 1;
+                },
+                onTouchMove: () => {
+                    store.cell().touch[1] += 1;
+                },
+                onTouchEnd: () => {
+                    store.cell().touch[2] += 1;
+                },
+                onTouchCancel: () => {
+                    store.cell().touch[3] += 1;
+                },
+            },
+        };
+        diagStoreInstance = store;
     }
     return diagStoreInstance;
 }
 
-function resetDiagCounters(store: DiagStore) {
-    store.ui.value = 0;
-    store.recv = 0;
-    store.pts = 0;
-    store.draw = 0;
-    store.type = '-';
-}
-
-// 画面から使う口。IMAGE_EDIT_DIAG が false なら何もしない（store は null）
-export function useImageEditDiag() {
+// 画面から使う口。IMAGE_EDIT_DIAG が false なら何もしない（store は null）。開いたときのモードは 1（数字は残す）
+export function useImageEditDiag(opening: ImageEditDiagOpening) {
     const [mode, setMode] = useState<DiagMode>(1);
     const [store] = useState<DiagStore | null>(() => {
         if (!IMAGE_EDIT_DIAG) {
             return null;
         }
         const s = getDiagStore();
+        s.opening = opening;
+        s.mode = 1;
+        s.cell();
 
         // 部品の最初の描画より前に置く（部品は描画のときに読む）
         (globalThis as unknown as {__IMAGE_EDIT_DIAG__?: DiagStore}).__IMAGE_EDIT_DIAG__ = s;
         return s;
     });
 
-    useEffect(() => {
-        if (!store) {
-            return undefined;
-        }
-        (globalThis as unknown as {__IMAGE_EDIT_DIAG__?: DiagStore}).__IMAGE_EDIT_DIAG__ = store;
-        return () => {
-            delete (globalThis as unknown as {__IMAGE_EDIT_DIAG__?: DiagStore}).__IMAGE_EDIT_DIAG__;
-        };
-    }, [store]);
-
-    // モードを変える（数字は0に戻す）。部品の描画面の作り直しは、呼ぶ側（画面）が行う
+    // モードを変える（数字は0に戻さない）。部品↔素の間の描画面の作り直しは、呼ぶ側（画面）が行う
     const selectMode = useCallback((next: DiagMode) => {
         if (!store) {
             return;
         }
-        resetDiagCounters(store);
         store.mode = next;
+        store.cell();
         setMode(next);
     }, [store]);
 
-    return {store, mode, selectMode};
+    return {store, mode, opening, selectMode};
 }
 
 const diagStyles = StyleSheet.create({
-    panel: {
+    overlay: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        pointerEvents: 'box-none',
+    },
+    textWrap: {
         position: 'absolute',
         top: 4,
         left: 4,
-        maxWidth: '68%',
-        pointerEvents: 'box-none',
+        right: 4,
+        pointerEvents: 'none',
     },
     text: {
         color: '#00FF66',
-        fontSize: 12,
-        backgroundColor: 'rgba(0,0,0,0.75)',
+        fontSize: 10,
+        fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+        backgroundColor: 'rgba(0,0,0,0.7)',
         paddingHorizontal: 4,
         paddingVertical: 2,
-        pointerEvents: 'none',
     },
     buttons: {
+        position: 'absolute',
+        bottom: 4,
+        left: 4,
+        right: 4,
         flexDirection: 'row',
         flexWrap: 'wrap',
         pointerEvents: 'box-none',
@@ -494,22 +605,44 @@ const diagStyles = StyleSheet.create({
         bottom: 0,
         pointerEvents: 'none',
     },
+    inputLayer: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+    },
 });
 
-// 画面の隅の数字（0.5秒ごとに読む）と、モードのボタン
+// 1マス分の行。例: S1 触1/212/1/0 認1/205/1/0 届205 描206 点205（触・認は 始/動/終/消 の順。届は 1・2 だけ）
+function formatDiagRow(key: string, c: DiagCell, withRecv: boolean) {
+    return `${key} 触${c.touch.join('/')} 認${c.auth.join('/')}${withRecv ? ` 届${c.recv}` : ''} 描${c.draw} 点${c.pts}`;
+}
+
+function formatDiag(store: DiagStore, showAll: boolean) {
+    const head = Platform.OS === 'ios' ? `D2 開き方 ${OPENING_LABEL[store.opening]}（次: ${getImageEditDiagNextOpening()}）` : 'D2 開き方 S シート';
+    const lines = [head, `モード ${DIAG_MODE_LABEL[store.mode]}`, '触・認 は 始/動/終/消 の順'];
+    const openings: ImageEditDiagOpening[] = showAll ? ['S', 'M', 'C'] : [store.opening];
+    for (const o of openings) {
+        for (const m of DIAG_MODES) {
+            const c = store.cells[`${o}${m}`];
+            if (c || !showAll) {
+                lines.push(formatDiagRow(`${o}${m}`, c || emptyCell(), m <= 2));
+            }
+        }
+    }
+    return lines.join('\n');
+}
+
+// 画面の上の数字（0.5秒ごとに読む。指を離した後の写真に写る）と、下のボタン（モード・次の開き方・全結果）
 export function DiagPanel({store, mode, onSelect}: {store: DiagStore; mode: DiagMode; onSelect: (mode: DiagMode) => void}) {
     const [text, setText] = useState('');
+    const [showAll, setShowAll] = useState(false);
     const textRef = useRef('');
 
     useEffect(() => {
         const read = () => {
-            let ui = -1;
-            try {
-                ui = store.ui.value;
-            } catch {
-                // 読めなければ -1 のまま表示する
-            }
-            const next = `ui ${ui}  recv ${store.recv}  pts ${store.pts}  draw ${store.draw}  (${store.type})`;
+            const next = formatDiag(store, showAll);
             if (next !== textRef.current) {
                 textRef.current = next;
                 setText(next);
@@ -518,15 +651,15 @@ export function DiagPanel({store, mode, onSelect}: {store: DiagStore; mode: Diag
         read();
         const id = setInterval(read, 500);
         return () => clearInterval(id);
-    }, [store]);
+    }, [store, showAll]);
 
     return (
-        <View style={diagStyles.panel}>
-            <Text style={diagStyles.text}>
-                {`モード ${DIAG_MODE_LABEL[mode]}\n${text}`}
-            </Text>
+        <View style={diagStyles.overlay}>
+            <View style={diagStyles.textWrap}>
+                <Text style={diagStyles.text}>{text}</Text>
+            </View>
             <View style={diagStyles.buttons}>
-                {([1, 2, 3, 4] as DiagMode[]).map((m) => (
+                {DIAG_MODES.map((m) => (
                     <Pressable
                         key={m}
                         testID={`image_edit.diag_mode_${m}`}
@@ -534,120 +667,222 @@ export function DiagPanel({store, mode, onSelect}: {store: DiagStore; mode: Diag
                         onPress={() => onSelect(m)}
                         style={[diagStyles.button, m === mode && diagStyles.buttonSelected]}
                     >
-                        <Text style={diagStyles.buttonText}>{DIAG_MODE_LABEL[m]}</Text>
+                        <Text style={diagStyles.buttonText}>{DIAG_MODE_BUTTON[m]}</Text>
                     </Pressable>
                 ))}
+                {Platform.OS === 'ios' && (
+                    <Pressable
+                        testID='image_edit.diag_next_opening'
+                        accessibilityRole='button'
+                        onPress={() => setImageEditDiagNextOpening(NEXT_OPENING[getImageEditDiagNextOpening()])}
+                        style={diagStyles.button}
+                    >
+                        <Text style={diagStyles.buttonText}>{'次の開き方'}</Text>
+                    </Pressable>
+                )}
+                <Pressable
+                    testID='image_edit.diag_show_all'
+                    accessibilityRole='button'
+                    onPress={() => setShowAll((v) => !v)}
+                    style={[diagStyles.button, showAll && diagStyles.buttonSelected]}
+                >
+                    <Text style={diagStyles.buttonText}>{'全結果'}</Text>
+                </Pressable>
             </View>
         </View>
     );
 }
 
 type RawPoint = {x: number; y: number};
+type RawLine = {id: number; d: string};
 
+// 点が1つでも点として見えるよう、同じ位置への線を足す
 const rawPathData = (points: RawPoint[]) => {
-    // 点が1つでも点として見えるよう、同じ位置への線を足す
     const list = points.length === 1 ? [points[0], points[0]] : points;
     return list.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
 };
 
-// モード3・4: 部品・Reanimated・gesture-handler を使わない最小のペン（赤・太さ4の1色。書き出し・添付には繋がない）。
-// 3 = 同じ要素の属性（d）を更新し続ける。4 = 動くたびに小さな線を新しい要素として足し、既にある要素は更新しない。
-export function DiagRawPen({uri, variant, inputEnabled, store}: {uri: string; variant: 3 | 4; inputEnabled: boolean; store: DiagStore}) {
-    // モード3・4のときだけ読む（jest では読み込まない）
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, global-require
+// 描く層の口。入力の層が呼ぶ。返す数は、いまの線の点の数
+type RawLayerApi = {
+    begin: (x: number, y: number) => number;
+    add: (x: number, y: number) => number;
+    end: () => void;
+};
+type RawLayerRef = {current: RawLayerApi | null};
+
+const LAYER_COLOR = {3: '#FF0000', 4: '#FFD400', 5: '#0A84FF'} as const;
+
+// 描く層（Svg）。モードごとに別の Svg にして重ね、3〜5の間の切替では消さない（ある色の要素の取り付けが、ほかの色の Svg を描き直させない）。
+// 3・4 = 線の始まりに要素を1つ取り付け、以後は同じ要素の属性（d）を更新する。5 = 動くたびに小さな線を新しい要素として足し、既にある要素は更新しない。
+// 指を離しても・取り消されても、要素を作り直さない・移さない（既にある要素の更新が画面に出るかを、写真で読めるようにする）
+function DiagRawLayer({variant, ref}: {variant: 3 | 4 | 5; ref?: React.Ref<RawLayerApi>}) {
+    // 素のペンのときだけ読む（jest では読み込まない）
     const svgModule = require('react-native-svg');
     const Svg = svgModule.default;
     const Path = svgModule.Path;
+    const store = getDiagStore();
 
-    const [done, setDone] = useState<string[]>([]);
-    const [current, setCurrent] = useState('');
-    const [segments, setSegments] = useState<Array<{id: number; d: string}>>([]);
+    const [lines, setLines] = useState<RawLine[]>([]);
     const pointsRef = useRef<RawPoint[]>([]);
     const idRef = useRef(0);
-    const enabledRef = useRef(inputEnabled);
-    enabledRef.current = inputEnabled;
-    const variantRef = useRef(variant);
-    variantRef.current = variant;
 
-    function addPoint(x: number, y: number) {
-        const prev = pointsRef.current[pointsRef.current.length - 1];
-        pointsRef.current = pointsRef.current.concat({x, y});
-        store.ui.value += 1;
-        store.recv += 1;
-        store.pts = pointsRef.current.length;
-        store.type = `raw${variantRef.current}`;
-        if (variantRef.current === 3) {
-            setCurrent(rawPathData(pointsRef.current));
-        } else {
+    useImperativeHandle(ref, () => {
+        const begin = (x: number, y: number) => {
+            pointsRef.current = [{x, y}];
             idRef.current += 1;
             const id = idRef.current;
-            const d = rawPathData(prev ? [prev, {x, y}] : [{x, y}]);
-            setSegments((list) => list.concat({id, d}));
-        }
-    }
-
-    function endStroke() {
-        if (variantRef.current === 3 && pointsRef.current.length > 0) {
             const d = rawPathData(pointsRef.current);
-            setDone((list) => list.concat(d));
-            setCurrent('');
-        }
-        pointsRef.current = [];
-    }
+            setLines((list) => list.concat({id, d}));
+            return 1;
+        };
+        const add = (x: number, y: number) => {
+            if (pointsRef.current.length === 0) {
+                return begin(x, y);
+            }
+            const prev = pointsRef.current[pointsRef.current.length - 1];
+            pointsRef.current = pointsRef.current.concat({x, y});
+            if (variant === 5) {
+                idRef.current += 1;
+                const id = idRef.current;
+                const d = rawPathData([prev, {x, y}]);
+                setLines((list) => list.concat({id, d}));
+            } else {
+                const id = idRef.current;
+                const d = rawPathData(pointsRef.current);
+                setLines((list) => list.map((l) => (l.id === id ? {id, d} : l)));
+            }
+            return pointsRef.current.length;
+        };
+        const end = () => {
+            pointsRef.current = [];
+        };
+        return {begin, add, end};
+    }, [variant]);
 
+    store.addDraw();
+
+    return (
+        <Svg style={diagStyles.penLayer}>
+            {lines.map((l) => (
+                <Path
+                    key={l.id}
+                    d={l.d}
+                    fill='none'
+                    stroke={LAYER_COLOR[variant]}
+                    strokeWidth={4}
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                />
+            ))}
+        </Svg>
+    );
+}
+
+// モード3の入力: PanResponder（比較の対象。シートの中では取り消される見込み）
+function DiagPrInput({layer, store}: {layer: RawLayerRef; store: DiagStore}) {
     const responder = useRef(PanResponder.create({
-        onStartShouldSetPanResponder: () => enabledRef.current,
-        onMoveShouldSetPanResponder: () => enabledRef.current,
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
         onPanResponderTerminationRequest: () => false,
         onPanResponderGrant: (e) => {
-            pointsRef.current = [];
-            addPoint(e.nativeEvent.locationX, e.nativeEvent.locationY);
+            const c = store.cell();
+            c.auth[0] += 1;
+            c.pts = layer.current?.begin(e.nativeEvent.locationX, e.nativeEvent.locationY) ?? c.pts;
         },
         onPanResponderMove: (e) => {
-            addPoint(e.nativeEvent.locationX, e.nativeEvent.locationY);
+            const c = store.cell();
+            c.auth[1] += 1;
+            c.pts = layer.current?.add(e.nativeEvent.locationX, e.nativeEvent.locationY) ?? c.pts;
         },
-        onPanResponderRelease: () => endStroke(),
-        onPanResponderTerminate: () => endStroke(),
+        onPanResponderRelease: () => {
+            store.cell().auth[2] += 1;
+            layer.current?.end();
+        },
+        onPanResponderTerminate: () => {
+            store.cell().auth[3] += 1;
+            layer.current?.end();
+        },
     })).current;
 
-    store.draw += 1;
+    return (
+        <View
+            style={diagStyles.inputLayer}
+            testID='image_edit.diag_pr_input'
+            {...responder.panHandlers}
+        />
+    );
+}
 
-    const pathProps = {fill: 'none', stroke: '#FF0000', strokeWidth: 4, strokeLinecap: 'round', strokeLinejoin: 'round'};
+// モード4・5の入力: gesture-handler の Pan。JS 側のコールバック（runOnJS(true)。Reanimated の共有値は使わない）。設定は部品と同じ既定
+function DiagGhInput({layer, store}: {layer: RawLayerRef; store: DiagStore}) {
+    const gesture = useMemo(() => Gesture.Pan().
+        runOnJS(true).
+        onStart((e) => {
+            const c = store.cell();
+            c.auth[0] += 1;
+            c.pts = layer.current?.begin(e.x, e.y) ?? c.pts;
+        }).
+        onUpdate((e) => {
+            const c = store.cell();
+            c.auth[1] += 1;
+            c.pts = layer.current?.add(e.x, e.y) ?? c.pts;
+        }).
+        onEnd((_e, success) => {
+            store.cell().auth[success ? 2 : 3] += 1;
+            layer.current?.end();
+        }), [layer, store]);
+
+    return (
+        <GestureDetector gesture={gesture}>
+            <View
+                collapsable={false}
+                style={diagStyles.inputLayer}
+                testID='image_edit.diag_gh_input'
+            />
+        </GestureDetector>
+    );
+}
+
+// モード3〜5の描画面（赤・黄・青の3層＋入力の層1つ。書き出し・添付には繋がない）
+export function DiagRawSurface({uri, mode, inputEnabled, store}: {uri: string; mode: 3 | 4 | 5; inputEnabled: boolean; store: DiagStore}) {
+    const layer3 = useRef<RawLayerApi | null>(null);
+    const layer4 = useRef<RawLayerApi | null>(null);
+    const layer5 = useRef<RawLayerApi | null>(null);
+
     return (
         <View
             style={diagStyles.pen}
             testID='image_edit.diag_raw_pen'
-            {...responder.panHandlers}
         >
-            <View style={diagStyles.penLayer}>
-                <Image
-                    source={{uri}}
-                    resizeMode='contain'
-                    style={diagStyles.penLayer}
+            <Image
+                source={{uri}}
+                resizeMode='contain'
+                style={diagStyles.penLayer}
+            />
+            <DiagRawLayer
+                ref={layer3}
+                variant={3}
+            />
+            <DiagRawLayer
+                ref={layer4}
+                variant={4}
+            />
+            <DiagRawLayer
+                ref={layer5}
+                variant={5}
+            />
+            {inputEnabled && mode === 3 && (
+                <DiagPrInput
+                    layer={layer3}
+                    store={store}
                 />
-                <Svg style={diagStyles.penLayer}>
-                    {done.map((d, i) => (
-                        <Path
-                            key={`done${i}`}
-                            d={d}
-                            {...pathProps}
-                        />
-                    ))}
-                    {variant === 3 && (
-                        <Path
-                            d={current}
-                            {...pathProps}
-                        />
-                    )}
-                    {variant === 4 && segments.map((s) => (
-                        <Path
-                            key={`seg${s.id}`}
-                            d={s.d}
-                            {...pathProps}
-                        />
-                    ))}
-                </Svg>
-            </View>
+            )}
+            {inputEnabled && mode !== 3 && (
+                <DiagGhInput
+                    layer={mode === 4 ? layer4 : layer5}
+                    store={store}
+                />
+            )}
         </View>
     );
 }
