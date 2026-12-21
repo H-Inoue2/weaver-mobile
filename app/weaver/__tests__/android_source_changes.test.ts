@@ -193,16 +193,12 @@ describe('ソース変更（詳細設計 §2.2）', () => {
             'app/screens/home/hooks/use_home_effects.ts',
         ];
         // K-275（画像を添付する前の編集）が正当に変える上流・共有ファイル（案件別の配列。ほかの案件と共有しない）。
-        // 接続点（C-1）・その同居テスト（C-1t。前例は k120Upstream）・画面定数（C-2）・新しいルート（N-9）・部品のパッチ（N-10）・NOTICE（C-5）
+        // 接続点（C-1）・その同居テスト（C-1t。前例は k120Upstream）・画面定数（C-2）・新しいルート（N-9）・NOTICE（C-5）
         const k275Upstream = [
             'app/components/post_draft/quick_actions/attachment_quick_action/index.tsx',
             'app/components/post_draft/quick_actions/attachment_quick_action/index.test.tsx',
             'app/constants/screens.ts',
             'app/routes/(modals)/image_edit.tsx',
-            // K-275 D2 診断専用（main の前に外す）
-            'app/routes/(authenticated)/image_edit_diag.tsx',
-            'app/routes/(bottom_sheet)/image_edit_diag.tsx',
-            'patches/@archireport+react-native-svg-draw+3.2.2.patch',
             'NOTICE.txt',
         ];
         const exceptions = new Set(['WEAVER.md', '.gitignore', '.gitattributes', 'package.json', 'package-lock.json', ...k114Upstream, ...k120Upstream, ...k139Ios, ...k172Ios, ...k172Upstream, ...k275Upstream]);

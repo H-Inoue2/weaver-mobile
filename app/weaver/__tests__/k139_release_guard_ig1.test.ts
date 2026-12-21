@@ -438,7 +438,7 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             // K-172: Android CI の Verify が基準コミット 093e1c1bdc を git show/diff で読めるようにする。変更は `Fetch reference commits` の fetch 対象に 093e1c1bdc… を足した1行（とそのコメント）だけ（下で内容も確認する）
             WORKFLOW_ANDROID_REL,
 
-            // K-275: 新規の自社 TS 8件（image_edit/。v0.5 で draw_model を追加）・画面本体・文言・接続点とその同居テスト・画面定数・ルート・部品パッチ・NOTICE・依存2件（package.json は依存2行の追加だけ。下で内容を確認）
+            // K-275: 新規の自社 TS 8件（image_edit/。v0.5 で draw_model を追加）・画面本体・文言・接続点とその同居テスト・画面定数・ルート・NOTICE・依存1件（package.json は依存1行の追加だけ。下で内容を確認）
             ...['constants', 'rules', 'session', 'intercept', 'file_io', 'draw_adapter', 'draw_model', 'toolbars'].map((f) => `app/weaver/image_edit/${f}.${f === 'draw_adapter' || f === 'toolbars' ? 'tsx' : 'ts'}`),
             'app/weaver/screens/image_edit.tsx',
             'app/weaver/messages.ts',
@@ -448,10 +448,6 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/components/post_draft/quick_actions/attachment_quick_action/index.test.tsx',
             'app/constants/screens.ts',
             'app/routes/(modals)/image_edit.tsx',
-            // K-275 D2 診断専用（main の前に外す）
-            'app/routes/(authenticated)/image_edit_diag.tsx',
-            'app/routes/(bottom_sheet)/image_edit_diag.tsx',
-            'patches/@archireport+react-native-svg-draw+3.2.2.patch',
             'NOTICE.txt',
             'package.json',
             'package-lock.json',
@@ -468,12 +464,12 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         const wAdded = wd.filter((l) => l.startsWith('+') && !l.startsWith('+++'));
         expect([wRemoved.length, wAdded.length]).toEqual([2, 2]);
         expect(wAdded.filter((l) => l.includes('git fetch --no-tags --depth=1 origin') && l.includes('093e1c1bdc'))).toHaveLength(1);
-        // K-275: package.json の基準からの差分は、依存2行の追加だけ（版は ^ なしの固定。削除行は0）。Android ワークフローの行と同じ型で、差分0の検出力を落とさない
+        // K-275: package.json の基準からの差分は、依存1行の追加だけ（版は ^ なしの固定。削除行は0）。Android ワークフローの行と同じ型で、差分0の検出力を落とさない
         expect(names.has('package.json')).toBe(true);
         const pd = (git(['diff', '093e1c1bdc', '--', 'package.json']).stdout as string).replace(/\r/g, '').split('\n');
         expect(pd.filter((l) => l.startsWith('-') && !l.startsWith('---'))).toEqual([]);
         const pAdded = pd.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim().replace(/,$/, '')).sort();
-        expect(pAdded).toEqual(['"@archireport/react-native-svg-draw": "3.2.2"', '"react-native-view-shot": "6.4.1"']);
+        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"']);
     });
     it('IT-19 k139Ios の2件（swift・iOS ワークフロー）が基点 01fbf86bb8 との差分に実在する（例外の過大残存防止）', () => {
         const r = android.git(['diff', '--name-only', android.BASE_SHA]);

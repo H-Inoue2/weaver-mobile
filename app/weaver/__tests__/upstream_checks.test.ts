@@ -83,9 +83,6 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             // K-275（画像を添付する前の編集）: 接続点と新しいルート
             'app/components/post_draft/quick_actions/attachment_quick_action/index.tsx',
             'app/routes/(modals)/image_edit.tsx',
-            // K-275 D2 診断専用（main の前に外す）
-            'app/routes/(authenticated)/image_edit_diag.tsx',
-            'app/routes/(bottom_sheet)/image_edit_diag.tsx',
         ].sort();
         const specRe = /(?:from\s+|import\s+|require\(\s*)['"]([^'"]+)['"]/g;
         const hits = sourceFiles(['app']).filter((f) => {

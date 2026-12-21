@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {AccessibilityInfo, Alert, PixelRatio, Platform, Pressable, StyleSheet, Text, View} from 'react-native';
+import {AccessibilityInfo, Alert, PixelRatio, Platform, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import Loading from '@components/loading';
@@ -14,21 +14,18 @@ import {generateId} from '@utils/general';
 import {
     IMAGE_EDIT_DEFAULT_COLOR,
     IMAGE_EDIT_DEFAULT_WIDTH,
-    IMAGE_EDIT_DIAG,
     IMAGE_EDIT_EXPORT_TIMEOUT_MS,
-    IMAGE_EDIT_GATE_DEBUG,
     IMAGE_EDIT_JPEG_QUALITY,
     IMAGE_EDIT_SIZE_TIMEOUT_MS,
     type DrawColor,
     type DrawTool,
     type DrawWidth,
-    type ImageEditDiagOpening,
 } from '../image_edit/constants';
 import {ImageEditCanvas, ImageEditDrawProvider, useImageEditDraw} from '../image_edit/draw_adapter';
 import {getFileSize, getImageSize, toFileUri} from '../image_edit/file_io';
 import {buildEditedName, decideImageEdit, toSnapshotSize} from '../image_edit/rules';
 import {deliverImageEditResult, endImageEditSession, getImageEditSession} from '../image_edit/session';
-import {BottomBar, ColorBar, DiagPanel, DiagRawSurface, ToolBar, TopBar, useImageEditDiag, type DiagMode} from '../image_edit/toolbars';
+import {BottomBar, ColorBar, ToolBar, TopBar} from '../image_edit/toolbars';
 import {useWeaverMessage} from '../messages';
 
 // SCR-01 画像の編集画面（詳細設計 §5）。
@@ -57,31 +54,14 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         pointerEvents: 'none',
     },
-
-    // GATE_DEBUG（関門ビルド専用。main の前に消す）
-    gateRebuild: {
-        position: 'absolute',
-        top: 4,
-        right: 4,
-        minHeight: 44,
-        paddingHorizontal: 12,
-        justifyContent: 'center',
-        backgroundColor: 'rgba(255,0,255,0.7)',
-        borderRadius: 8,
-    },
-    gateRebuildText: {
-        color: '#FFFFFF',
-        fontWeight: '600',
-    },
 });
 
-function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
+function ImageEditBody() {
     const t = useWeaverMessage();
     const tRef = useRef(t);
     tRef.current = t;
     const insets = useSafeAreaInsets();
     const draw = useImageEditDraw();
-    const diag = useImageEditDiag(diagOpening); // IMAGE_EDIT_DIAG（診断ビルド D2 専用）
     const drawRef = useRef(draw);
     drawRef.current = draw;
 
@@ -278,90 +258,7 @@ function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
             progress: 0,
             loading: true,
         } as unknown as ExtractedFileInfo;
-        if (IMAGE_EDIT_GATE_DEBUG) {
-            showGateResult(edited, fileUri, size);
-            return;
-        }
         finish([edited]);
-    };
-
-    // GATE_DEBUG（関門ビルド専用。main の前に、この関数と呼び出し・定数・下の作り直しボタンを消す）
-    // 書き出し結果（実寸・サイズ・書き込みの数・撮影面の指定）を窓で見せてから、添付するか編集に戻るかを選ぶ
-    const gateShownRef = useRef(false);
-    function showGateResult(edited: ExtractedFileInfo, fileUri: string, size: number) {
-        if (gateShownRef.current || !session) {
-            return;
-        }
-        gateShownRef.current = true;
-        let marks = -1;
-        try {
-            marks = drawRef.current.getMarksCount();
-        } catch {
-            // 数えられなくても表示は続ける
-        }
-        const none = () => null;
-        Promise.all([
-            getImageSize(fileUri, IMAGE_EDIT_SIZE_TIMEOUT_MS).catch(none),
-            getImageSize(toFileUri(session.file.localPath!), IMAGE_EDIT_SIZE_TIMEOUT_MS).catch(none),
-        ]).then(([out, src]) => {
-            if (phaseRef.current !== 'exporting') {
-                return;
-            }
-            const dim = (d: {width: number; height: number} | null) => (d ? `${d.width}x${d.height}` : '不明');
-            const lines = [
-                `出力: ${dim(out)} (${(size / 1024).toFixed(0)} KB)`,
-                `元: ${dim(src)}`,
-                `書き込み数: ${marks}`,
-                `撮影面: ${snapshotSize ? `${snapshotSize.width}x${snapshotSize.height} pt` : '不明'} x 倍率 ${PixelRatio.get()}`,
-            ];
-            Alert.alert(
-                'GATE DEBUG',
-                lines.join('\n'),
-                [
-                    {
-                        text: '編集に戻る',
-                        onPress: () => {
-                            if (phaseRef.current === 'exporting') {
-                                gateShownRef.current = false;
-                                setPhase('editing');
-                            }
-                        },
-                    },
-                    {
-                        text: '添付する',
-                        onPress: () => {
-                            if (phaseRef.current === 'exporting') {
-                                finish([edited]);
-                            }
-                        },
-                    },
-                ],
-                {cancelable: false},
-            );
-        });
-    }
-
-    // GATE_DEBUG: 描画面だけを作り直す（書き込みは Provider に残る。M-11）
-    const handleGateRebuild = () => {
-        if (phaseRef.current !== 'editing') {
-            return;
-        }
-        canvasKeyRef.current += 1;
-        setCanvasKeyState(canvasKeyRef.current);
-    };
-
-    // IMAGE_EDIT_DIAG（診断ビルド D2 専用）: モードを変える（数字は0に戻さない）。部品（1・2）と素（3〜5）の間の切替だけ、描画面を入れ替える
-    // （1↔2・3〜5の間では作り直さない。3〜5の間は、描いた線を残して、1枚の写真に3色を写す）
-    const handleDiagMode = (next: DiagMode) => {
-        if (phaseRef.current !== 'editing') {
-            return;
-        }
-        const crossing = (diag.mode >= 3) !== (next >= 3);
-        diag.selectMode(next);
-        if (crossing) {
-            canvasKeyRef.current += 1;
-            setCanvasKeyState(canvasKeyRef.current);
-        }
     };
 
     // ---- 操作 ----
@@ -461,9 +358,8 @@ function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
     const showCanvas = snapshotSize !== null && (phase === 'editing' || phase === 'exporting' || phase === 'export_failed' || phase === 'closed');
     const busy = phase === 'loading' || phase === 'exporting';
 
-    // IMAGE_EDIT_DIAG: 開き方 M・C は画面の上端まで使うので、iOS でも上の余白を入れる（S はシートなので 0）
-    const diagFullScreen = IMAGE_EDIT_DIAG && diagOpening !== 'S';
-    const topInset = Platform.OS === 'ios' && !diagFullScreen ? 0 : insets.top;
+    // iOS は下からのシートなので上の余白は 0。Android は上の余白を入れる
+    const topInset = Platform.OS === 'ios' ? 0 : insets.top;
 
     return (
         <View
@@ -488,44 +384,16 @@ function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
                         accessibilityLabel={t('weaver.image_edit.canvas')}
                         testID='image_edit.canvas'
                         style={styles.canvasArea}
-                        {...(IMAGE_EDIT_DIAG && diag.store ? diag.store.touchProps : {})}
                     >
-                        {IMAGE_EDIT_DIAG && diag.store && diag.mode >= 3 ? (
-                            <DiagRawSurface
-                                key={canvasKey}
-                                uri={toFileUri(session.file.localPath!)}
-                                mode={diag.mode as 3 | 4 | 5}
-                                inputEnabled={editing && tool !== null}
-                                store={diag.store}
-                            />
-                        ) : (
-                            <ImageEditCanvas
-                                canvasKey={canvasKey}
-                                uri={toFileUri(session.file.localPath!)}
-                                snapshotSize={snapshotSize}
-                                quality={IMAGE_EDIT_JPEG_QUALITY}
-                                inputEnabled={editing && tool !== null}
-                                onExported={onExported}
-                            />
-                        )}
+                        <ImageEditCanvas
+                            canvasKey={canvasKey}
+                            uri={toFileUri(session.file.localPath!)}
+                            snapshotSize={snapshotSize}
+                            quality={IMAGE_EDIT_JPEG_QUALITY}
+                            inputEnabled={editing && tool !== null}
+                            onExported={onExported}
+                        />
                     </View>
-                )}
-                {IMAGE_EDIT_GATE_DEBUG && editing && (
-                    <Pressable
-                        testID='image_edit.gate_rebuild'
-                        accessibilityRole='button'
-                        onPress={handleGateRebuild}
-                        style={styles.gateRebuild}
-                    >
-                        <Text style={styles.gateRebuildText}>{'作り直し'}</Text>
-                    </Pressable>
-                )}
-                {IMAGE_EDIT_DIAG && diag.store && editing && (
-                    <DiagPanel
-                        store={diag.store}
-                        mode={diag.mode}
-                        onSelect={handleDiagMode}
-                    />
                 )}
                 {busy && (
                     <View
@@ -563,11 +431,10 @@ function ImageEditBody({diagOpening}: {diagOpening: ImageEditDiagOpening}) {
     );
 }
 
-// diagOpening: 診断ビルド D2 専用（開き方 S・M・C。診断専用ルートが渡す。既定は S＝現行のルート）
-export default function ImageEditScreen({diagOpening = 'S'}: {diagOpening?: ImageEditDiagOpening}) {
+export default function ImageEditScreen() {
     return (
         <ImageEditDrawProvider>
-            <ImageEditBody diagOpening={diagOpening}/>
+            <ImageEditBody/>
         </ImageEditDrawProvider>
     );
 }

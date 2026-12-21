@@ -21,22 +21,6 @@ export const IMAGE_EDIT_EXPORT_TIMEOUT_MS = 10000;
 // ピッカー・カメラの直後に画面を開くまでの待ち（ms）。0 のまま（正の値にするのは、開いた直後に画面が閉じる不具合が実機で出たときだけ）
 export const IMAGE_EDIT_OPEN_DELAY_MS = 0;
 
-// 関門ビルド（実機確認）専用のデバッグ表示（詳細設計 §11.2）。関門ビルドの作業ブランチの1コミットだけ true にする。
-// main に入れる前に、この定数と、image_edit.tsx の「GATE_DEBUG」の分岐・直書きの文字をすべて消す。
-export const IMAGE_EDIT_GATE_DEBUG = true;
-
-// 診断ビルド D2 専用（K-275「描いても画面に出ない」の切り分け。詳細は toolbars.tsx 末尾の IMAGE_EDIT_DIAG のブロック）。
-// 画面に数字とモード・開き方の切替ボタンを出す。main に入れる前に、この定数と、下の開き方の変数と、各所の「IMAGE_EDIT_DIAG」の分岐・ブロック・パッチの診断部・診断専用ルートをすべて消す。
-export const IMAGE_EDIT_DIAG = true;
-
-// 診断の「開き方」: S＝シート（現行）／M＝シートなしのモーダル／C＝通常の全画面。「次に開くとき」の開き方を、診断の表示のボタンで切り替える（intercept.ts が読む）
-export type ImageEditDiagOpening = 'S' | 'M' | 'C';
-let imageEditDiagNextOpening: ImageEditDiagOpening = 'S';
-export const getImageEditDiagNextOpening = (): ImageEditDiagOpening => imageEditDiagNextOpening;
-export const setImageEditDiagNextOpening = (opening: ImageEditDiagOpening) => {
-    imageEditDiagNextOpening = opening;
-};
-
 // 色は16進で書く（react-native-svg の stroke・fill に渡す値を、色の解釈に頼らない最も確かな形にする。詳細設計 §4.1）
 export const IMAGE_EDIT_COLORS = {
     red: '#FF0000',
