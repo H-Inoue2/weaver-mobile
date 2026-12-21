@@ -458,6 +458,9 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/components/post_list/post/post.tsx',
             'app/screens/channel/channel_post_list/channel_post_list.tsx',
             'app/screens/thread/thread_post_list/thread_post_list.tsx',
+
+            // 通知アイコンを吹き出し＋W に差し替えた（上流の画像のままだと公開用の検査 AG5 で止まる）。画像5件の名指し（res/ 全体は許可しない）
+            ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((f) => `android/app/src/main/res/mipmap-${f}/ic_notification.png`),
         ]);
         const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_') || n.startsWith('app/weaver/__tests__/k274_');
         expect([...names].filter((n) => !allowed.has(n) && !k172Test(n))).toEqual([]);
