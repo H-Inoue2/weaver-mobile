@@ -448,6 +448,9 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/components/post_draft/quick_actions/attachment_quick_action/index.test.tsx',
             'app/constants/screens.ts',
             'app/routes/(modals)/image_edit.tsx',
+            // K-275 D2 診断専用（main の前に外す）
+            'app/routes/(authenticated)/image_edit_diag.tsx',
+            'app/routes/(bottom_sheet)/image_edit_diag.tsx',
             'patches/@archireport+react-native-svg-draw+3.2.2.patch',
             'NOTICE.txt',
             'package.json',
