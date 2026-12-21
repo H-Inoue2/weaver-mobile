@@ -51,7 +51,7 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
         expect(hits).toEqual([]);
     });
 
-    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど30ファイル', () => {
+    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど31ファイル', () => {
         const EXPECTED = [
             'app/screens/settings/about/about.tsx',
             'app/screens/settings/settings.tsx',
@@ -84,9 +84,10 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             'app/components/post_draft/quick_actions/attachment_quick_action/index.tsx',
             'app/routes/(modals)/image_edit.tsx',
 
-            // K-274（既読表示）: 投稿の右の列に部品を1つ・チャンネル画面で hook を1回
+            // K-274（既読表示）: 投稿の右の列に部品を1つ・チャンネル画面とスレッド画面で hook を1回ずつ
             'app/components/post_list/post/post.tsx',
             'app/screens/channel/channel_post_list/channel_post_list.tsx',
+            'app/screens/thread/thread_post_list/thread_post_list.tsx',
         ].sort();
         const specRe = /(?:from\s+|import\s+|require\(\s*)['"]([^'"]+)['"]/g;
         const hits = sourceFiles(['app']).filter((f) => {
