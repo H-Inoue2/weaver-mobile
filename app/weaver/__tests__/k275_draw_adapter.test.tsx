@@ -212,6 +212,48 @@ describe('K275-IT-14 取り付けの出し分け・作り直し・口の戻り�
         expect(draw().hasSelection).toBe(false);
         expect(count('image_edit.export_surface')).toBe(1);
     });
+
+    it('(h) 文字を入力中に画像へ押す（onBegin→onFinalize）: 確定が1回（書き込み 1・入力欄 0）。その指で次の入力欄は開かない（G-4〜G-6 の結線）', () => {
+        renderCanvas({inputEnabled: true});
+        layout('image_edit.canvas_root', 400, 600);
+        const press = (x: number, y: number) => act(() => {
+            gestureCallbacks().onBegin({x, y});
+            gestureCallbacks().onFinalize({x, y}, true);
+        });
+
+        act(() => draw().setTool('text'));
+        press(200, 300);
+        expect(count('image_edit.text_input')).toBe(1);
+        fireEvent.changeText(screen.getByTestId('image_edit.text_input'), 'abc');
+
+        press(100, 200); // 入力中の指: 確定だけに使う
+        expect(count('image_edit.text_input')).toBe(0); // 押した点で新しい入力欄が開かない＝TAP が出ていない
+        expect(draw().getMarksCount()).toBe(1);
+        expect(draw().canUndo).toBe(true);
+    });
+
+    it('(i) ペンで onBegin→onStart→onUpdate×2→1フレーム: 描きかけが1つに数えられる。onEnd→onFinalize で確定しても 1・元に戻せる（D-R04 の結線）', async () => {
+        renderCanvas({inputEnabled: true});
+        layout('image_edit.canvas_root', 400, 600);
+        act(() => draw().setTool('pen'));
+        expect(draw().getMarksCount()).toBe(0);
+
+        act(() => {
+            gestureCallbacks().onBegin({x: 100, y: 100});
+            gestureCallbacks().onStart({x: 120, y: 100});
+            gestureCallbacks().onUpdate({x: 160, y: 120});
+            gestureCallbacks().onUpdate({x: 200, y: 140});
+        });
+        await frame();
+        expect(draw().getMarksCount()).toBe(1); // 描きかけ（まだ指を離していない）
+
+        act(() => {
+            gestureCallbacks().onEnd({x: 200, y: 140}, true);
+            gestureCallbacks().onFinalize({x: 200, y: 140}, true);
+        });
+        expect(draw().getMarksCount()).toBe(1); // 確定しても増えない（TAP は出ない）
+        expect(draw().canUndo).toBe(true);
+    });
 });
 
 describe('K275-IT-15 書き出しの配線（I-8・§7.7・FR-05）', () => {
