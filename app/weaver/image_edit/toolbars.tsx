@@ -30,7 +30,7 @@ import {
 // 並び（上から）: 上段 → 画像の面（画面本体が置く）→ 道具の段 → 色の段 → 下段。この順がフォーカス順。
 // 色の段・太さ・「削除」は、出入りしても場所を常に確保する（描画面の入れ物の寸法を、開いてから閉じるまで変えないため）。
 
-// 道具の定義（1か所）。道具を足すときは、ここと constants.ts の DrawTool・draw_adapter.tsx の MODE_OF_TOOL・文言を足す
+// 道具の定義（1か所）。道具を足すときは、ここと constants.ts の DrawTool・draw_model.ts の道具の分岐（reducer）・文言を足す
 const TOOLS: Array<{tool: DrawTool; icon: CompassIconName; label: WeaverMessageKey}> = [
     {tool: 'pen', icon: 'pencil-outline', label: 'weaver.image_edit.tool.pen'},
     {tool: 'arrow', icon: 'arrow-expand', label: 'weaver.image_edit.tool.arrow'},

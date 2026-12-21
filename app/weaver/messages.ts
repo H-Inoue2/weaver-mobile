@@ -61,6 +61,7 @@ export const WEAVER_MESSAGES = {
         'weaver.image_edit.export_failed.retry': 'Try again',
         'weaver.image_edit.export_failed.attach_original': 'Attach without editing',
         'weaver.image_edit.export_failed.back': 'Back to editing',
+        'weaver.image_edit.hint': 'Choose a tool below to draw on the image',
     },
     ja: {
         'weaver.sso_login': 'Weaverでログイン',
@@ -115,6 +116,7 @@ export const WEAVER_MESSAGES = {
         'weaver.image_edit.export_failed.retry': 'もう一度試す',
         'weaver.image_edit.export_failed.attach_original': '編集せずに添付',
         'weaver.image_edit.export_failed.back': '編集に戻る',
+        'weaver.image_edit.hint': '下の道具を選ぶと、画像に書き込めます',
     },
 };
 

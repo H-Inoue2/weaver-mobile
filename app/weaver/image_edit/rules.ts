@@ -10,7 +10,7 @@ import {
     IMAGE_EDIT_MIN_SHORT_SIDE,
 } from './constants';
 
-// K-275 の純関数（詳細設計 §6）。React・ネイティブ・描画部品に依存しない。
+// K-275 の純関数（詳細設計 §6）。React・ネイティブ・描画に依存しない。
 
 type MarkItem = {type: string; text?: string};
 
@@ -86,42 +86,6 @@ export function buildEditedName(originalName: string): string {
     const dot = originalName.lastIndexOf('.');
     const stem = (dot < 0 ? originalName : originalName.slice(0, dot)).trim();
     return `${stem || 'image'}_edit.jpg`;
-}
-
-// プレーンなデータ（オブジェクト・配列・数値・文字列・真偽・null/undefined）の深い比較。
-// キーの順序は無視する。関数・循環は想定しない
-function deepEqual(a: unknown, b: unknown): boolean {
-    if (a === b) {
-        return true;
-    }
-    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
-        // 数値の NaN どうしは同じ中身として扱う
-        return typeof a === 'number' && typeof b === 'number' && Number.isNaN(a) && Number.isNaN(b);
-    }
-    const aIsArray = Array.isArray(a);
-    if (aIsArray !== Array.isArray(b)) {
-        return false;
-    }
-    if (aIsArray) {
-        const arrA = a as unknown[];
-        const arrB = b as unknown[];
-        return arrA.length === arrB.length && arrA.every((item, i) => deepEqual(item, arrB[i]));
-    }
-    const objA = a as Record<string, unknown>;
-    const objB = b as Record<string, unknown>;
-    const keysA = Object.keys(objA);
-    if (keysA.length !== Object.keys(objB).length) {
-        return false;
-    }
-    return keysA.every((key) => Object.prototype.hasOwnProperty.call(objB, key) && deepEqual(objA[key], objB[key]));
-}
-
-// 描画の履歴の補いの判定（§11.3・§4.6）: 長さが等しく、各要素が構造的に等しいか。参照が同じなら即 true
-export function sameDrawItems(a: readonly unknown[], b: readonly unknown[]): boolean {
-    if (a === b) {
-        return true;
-    }
-    return a.length === b.length && a.every((item, i) => deepEqual(item, b[i]));
 }
 
 const isEmptyText = (item: MarkItem) => item.type === 'text' && !(item.text || '').trim();
