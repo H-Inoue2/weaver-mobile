@@ -3,13 +3,12 @@
 
 // K-275（画像を添付する前の編集）単体テスト K275-UT-01〜05。対象: app/weaver/image_edit/rules.ts（純関数）。
 // 正は詳細設計 K275_詳細設計書.md v0.2 §6.1〜6.3・6.5。期待値は設計書の表から手計算した具体値（実装から写していない）。
-// 1ID＝1つのデータ駆動の表。部品（svg-draw）・ネイティブには依存しない。
+// 1ID＝1つのデータ駆動の表。描画（自前の実装）・ネイティブには依存しない。
 
 import {
     buildEditedName,
     countMarks,
     decideImageEdit,
-    sameDrawItems,
     shouldOpenImageEdit,
     toSnapshotSize,
 } from '../image_edit/rules';
@@ -137,25 +136,5 @@ describe('K275-UT-05 countMarks（詳細 §6.5。type が text で text が空�
     ];
     it.each(rows)('%s', (_name, done, current, expected) => {
         expect(countMarks(done, current)).toBe(expected);
-    });
-});
-
-describe('K275-UT-07 sameDrawItems（D-01。図形配列の構造的な等しさ。部品が図形を複製しても「増えた」と見なさない）', () => {
-    const pen = {type: 'pen', color: '#f00', strokeWidth: 3, points: [[1, 2], [3, 4]]};
-    const clone = () => JSON.parse(JSON.stringify(pen));
-    const rows: Array<[string, ReadonlyArray<unknown>, ReadonlyArray<unknown>, boolean]> = [
-        ['a 同じ配列（参照が同じ）', [pen], [pen], true],
-        ['b 複製（中身同じ・参照違い）', [pen], [clone()], true],
-        ['c 長さ違い', [pen], [pen, clone()], false],
-        ['d 文字列の1点違い（text。color も同じ分岐）', [{type: 'text', text: 'あ'}], [{type: 'text', text: 'い'}], false],
-        ['e 数値の1点違い（座標・太さ）', [pen], [{...clone(), points: [[1, 2], [3, 5]]}], false],
-        ['f 入れ子の配列の長さ違い', [pen], [{...clone(), points: [[1, 2]]}], false],
-        ['g キー順だけ違う', [{a: 1, b: {c: 2, d: 3}}], [{b: {d: 3, c: 2}, a: 1}], true],
-        ['h キーの数が違う（片方に余分なキー）', [{a: 1}], [{a: 1, b: 2}], false],
-        ['i 空配列同士', [], [], true],
-        ['j undefined と null は別', [{a: undefined}], [{a: null}], false],
-    ];
-    it.each(rows)('%s', (_name, a, b, expected) => {
-        expect(sameDrawItems(a, b)).toBe(expected);
     });
 });

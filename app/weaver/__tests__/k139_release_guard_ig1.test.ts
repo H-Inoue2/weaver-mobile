@@ -438,8 +438,8 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             // K-172: Android CI の Verify が基準コミット 093e1c1bdc を git show/diff で読めるようにする。変更は `Fetch reference commits` の fetch 対象に 093e1c1bdc… を足した1行（とそのコメント）だけ（下で内容も確認する）
             WORKFLOW_ANDROID_REL,
 
-            // K-275: 新規の自社 TS 7件（image_edit/）・画面本体・文言・接続点とその同居テスト・画面定数・ルート・部品パッチ・NOTICE・依存2件（package.json は依存2行の追加だけ。下で内容を確認）
-            ...['constants', 'rules', 'session', 'intercept', 'file_io', 'draw_adapter', 'toolbars'].map((f) => `app/weaver/image_edit/${f}.${f === 'draw_adapter' || f === 'toolbars' ? 'tsx' : 'ts'}`),
+            // K-275: 新規の自社 TS 8件（image_edit/。v0.5 で draw_model を追加）・画面本体・文言・接続点とその同居テスト・画面定数・ルート・部品パッチ・NOTICE・依存2件（package.json は依存2行の追加だけ。下で内容を確認）
+            ...['constants', 'rules', 'session', 'intercept', 'file_io', 'draw_adapter', 'draw_model', 'toolbars'].map((f) => `app/weaver/image_edit/${f}.${f === 'draw_adapter' || f === 'toolbars' ? 'tsx' : 'ts'}`),
             'app/weaver/screens/image_edit.tsx',
             'app/weaver/messages.ts',
             'app/weaver/__tests__/expected_messages.cjs',

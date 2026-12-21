@@ -4,7 +4,7 @@
 // K-275 結合テスト（k275_*.test.tsx）の共有部品。jest は __tests__ 内の .ts/.tsx をすべてテストとして拾うので .cjs にしている。
 //
 // 差し替え点の1つ目: 描画部品の口（詳細設計 §4.6 の draw_adapter）の偽物。
-//   - 部品（@archireport/react-native-svg-draw）は実物を読み込まない（詳細 §13.2 T-2。実機の関門 G-02 が見る）。
+//   - 実物のアダプターは、この偽物では読み込まない（自前の描画。実物は k275_draw_adapter.test.tsx と実機の項目が見る。詳細 §13.5）。
 //   - 偽物は §4.6 の口（ImageEditDrawProvider・ImageEditCanvas・useImageEditDraw）をそのまま持つ。
 //   - 呼び出しの順序は world.calls に文字列で記録する（IT-08 の「cancelExport → 描画面の作り直し」の順序検査に使う）。
 // jest.mock の工場関数から require して使う（外の変数は参照できないため）。
