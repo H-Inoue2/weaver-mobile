@@ -25,6 +25,10 @@ export const IMAGE_EDIT_OPEN_DELAY_MS = 0;
 // main に入れる前に、この定数と、image_edit.tsx の「GATE_DEBUG」の分岐・直書きの文字をすべて消す。
 export const IMAGE_EDIT_GATE_DEBUG = true;
 
+// 診断ビルド D1 専用（K-275「描いても画面に出ない」の切り分け。詳細は toolbars.tsx 末尾の IMAGE_EDIT_DIAG のブロック）。
+// 画面の隅に数字とモード切替ボタンを出す。main に入れる前に、この定数と、各所の「IMAGE_EDIT_DIAG」の分岐・ブロック・パッチの診断部をすべて消す。
+export const IMAGE_EDIT_DIAG = true;
+
 // 部品の初期値（DrawProvider の色）と同じ書式（カンマ＋空白）で書く
 export const IMAGE_EDIT_COLORS = {
     red: 'hsl(0, 100%, 50%)',

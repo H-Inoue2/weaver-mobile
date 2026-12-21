@@ -14,6 +14,7 @@ import {generateId} from '@utils/general';
 import {
     IMAGE_EDIT_DEFAULT_COLOR,
     IMAGE_EDIT_DEFAULT_WIDTH,
+    IMAGE_EDIT_DIAG,
     IMAGE_EDIT_EXPORT_TIMEOUT_MS,
     IMAGE_EDIT_GATE_DEBUG,
     IMAGE_EDIT_JPEG_QUALITY,
@@ -26,7 +27,7 @@ import {ImageEditCanvas, ImageEditDrawProvider, useImageEditDraw} from '../image
 import {getFileSize, getImageSize, toFileUri} from '../image_edit/file_io';
 import {buildEditedName, decideImageEdit, toSnapshotSize} from '../image_edit/rules';
 import {deliverImageEditResult, endImageEditSession, getImageEditSession} from '../image_edit/session';
-import {BottomBar, ColorBar, ToolBar, TopBar} from '../image_edit/toolbars';
+import {BottomBar, ColorBar, DiagPanel, DiagRawPen, ToolBar, TopBar, useImageEditDiag, type DiagMode} from '../image_edit/toolbars';
 import {useWeaverMessage} from '../messages';
 
 // SCR-01 画像の編集画面（詳細設計 §5）。
@@ -79,6 +80,7 @@ function ImageEditBody() {
     tRef.current = t;
     const insets = useSafeAreaInsets();
     const draw = useImageEditDraw();
+    const diag = useImageEditDiag(); // IMAGE_EDIT_DIAG（診断ビルド D1 専用）
     const drawRef = useRef(draw);
     drawRef.current = draw;
 
@@ -347,6 +349,16 @@ function ImageEditBody() {
         setCanvasKeyState(canvasKeyRef.current);
     };
 
+    // IMAGE_EDIT_DIAG（診断ビルド D1 専用）: モードを変えて数字を0に戻し、描画面を作り直す（前のモードの状態を持ち越さない）
+    const handleDiagMode = (next: DiagMode) => {
+        if (phaseRef.current !== 'editing') {
+            return;
+        }
+        diag.selectMode(next);
+        canvasKeyRef.current += 1;
+        setCanvasKeyState(canvasKeyRef.current);
+    };
+
     // ---- 操作 ----
     const handleAttach = () => {
         if (phaseRef.current !== 'editing' || !session) {
@@ -468,14 +480,24 @@ function ImageEditBody() {
                         testID='image_edit.canvas'
                         style={styles.canvasArea}
                     >
-                        <ImageEditCanvas
-                            canvasKey={canvasKey}
-                            uri={toFileUri(session.file.localPath!)}
-                            snapshotSize={snapshotSize}
-                            quality={IMAGE_EDIT_JPEG_QUALITY}
-                            inputEnabled={editing && tool !== null}
-                            onExported={onExported}
-                        />
+                        {IMAGE_EDIT_DIAG && diag.store && diag.mode >= 3 ? (
+                            <DiagRawPen
+                                key={canvasKey}
+                                uri={toFileUri(session.file.localPath!)}
+                                variant={diag.mode as 3 | 4}
+                                inputEnabled={editing && tool !== null}
+                                store={diag.store}
+                            />
+                        ) : (
+                            <ImageEditCanvas
+                                canvasKey={canvasKey}
+                                uri={toFileUri(session.file.localPath!)}
+                                snapshotSize={snapshotSize}
+                                quality={IMAGE_EDIT_JPEG_QUALITY}
+                                inputEnabled={editing && tool !== null}
+                                onExported={onExported}
+                            />
+                        )}
                     </View>
                 )}
                 {IMAGE_EDIT_GATE_DEBUG && editing && (
@@ -487,6 +509,13 @@ function ImageEditBody() {
                     >
                         <Text style={styles.gateRebuildText}>{'作り直し'}</Text>
                     </Pressable>
+                )}
+                {IMAGE_EDIT_DIAG && diag.store && editing && (
+                    <DiagPanel
+                        store={diag.store}
+                        mode={diag.mode}
+                        onSelect={handleDiagMode}
+                    />
                 )}
                 {busy && (
                     <View

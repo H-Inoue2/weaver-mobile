@@ -30,12 +30,12 @@ index a1469a0..ce29638 100644
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
 diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
-index b927187..49e10a3 100644
+index b927187..22f1ee0 100644
 --- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
 +++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/DrawPad.tsx
-@@ -1,14 +1,45 @@
+@@ -1,14 +1,71 @@
 -import React from 'react';
-+import React, { useState } from 'react';
++import React, { useCallback, useState } from 'react';
  import type Animated from 'react-native-reanimated';
 +import { runOnJS, useAnimatedReaction } from 'react-native-reanimated';
  import Svg, { Circle, Defs, G, Marker, Polyline, Use } from 'react-native-svg';
@@ -61,6 +61,23 @@ index b927187..49e10a3 100644
 +}) => {
 +  const [item, setItem] = useState<DrawItem | null>(null);
 +
++  // IMAGE_EDIT_DIAG (diagnostic build only; remove with the diag block of the
++  // app). The app puts a counter store on globalThis. mode 2 re-mounts the
++  // item element on every update (key changes) instead of updating it.
++  const diag = (globalThis as any).__IMAGE_EDIT_DIAG__;
++  const onReceive = useCallback(
++    (value: DrawItem | null) => {
++      if (diag) {
++        const v = value as any;
++        diag.recv += 1;
++        diag.pts = v && Array.isArray(v.data) ? v.data.length : 0;
++        diag.type = v ? String(v.type) : '-';
++      }
++      setItem(value);
++    },
++    [diag]
++  );
++
 +  useAnimatedReaction(
 +    () => {
 +      const value = currentItem.value;
@@ -70,20 +87,29 @@ index b927187..49e10a3 100644
 +      if (value === null && previous === null) {
 +        return;
 +      }
-+      runOnJS(setItem)(value);
++      runOnJS(onReceive)(value);
 +    }
 +  );
 +
++  if (diag) {
++    diag.draw += 1;
++  }
 +  if (hidden || !item) {
 +    return null;
 +  }
-+  return <Item item={item} selection />;
++  return (
++    <Item
++      key={diag && diag.mode === 2 ? diag.recv : undefined}
++      item={item}
++      selection
++    />
++  );
 +};
 +
  const DrawPad = ({
    currentItem,
    doneItems,
-@@ -16,6 +47,7 @@ const DrawPad = ({
+@@ -16,6 +73,7 @@ const DrawPad = ({
    onTextHeightChange,
    addBackground = false,
    ratioImage = 1,
@@ -91,7 +117,7 @@ index b927187..49e10a3 100644
  }: {
    currentItem: Animated.SharedValue<DrawItem | null>;
    doneItems: Array<DrawItem>;
-@@ -23,6 +55,7 @@ const DrawPad = ({
+@@ -23,6 +81,7 @@ const DrawPad = ({
    onTextHeightChange: (height: number) => void;
    addBackground?: boolean;
    ratioImage?: number;
@@ -99,7 +125,7 @@ index b927187..49e10a3 100644
  }) => {
    return (
      <>
-@@ -102,7 +135,10 @@ const DrawPad = ({
+@@ -102,7 +161,10 @@ const DrawPad = ({
              <Item key={index} item={item} onPress={onPressItem(item, index)} />
            ))}
  
@@ -209,7 +235,7 @@ index 52af7da..0e39867 100644
          />
        );
 diff --git a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
-index b3f6ad4..41dc7e3 100644
+index b3f6ad4..6b266e4 100644
 --- a/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
 +++ b/node_modules/@archireport/react-native-svg-draw/src/components/DrawCore/index.tsx
 @@ -222,10 +222,14 @@ const DrawCore = ({
@@ -292,7 +318,28 @@ index b3f6ad4..41dc7e3 100644
    ]);
  
    const onCancelChangeWrapper = (arg: boolean) => {
-@@ -1321,6 +1346,7 @@ const DrawCore = ({
+@@ -362,6 +387,10 @@ const DrawCore = ({
+     }
+   }, [currentItem, showTextInput, textFocus, textVal]);
+ 
++  // IMAGE_EDIT_DIAG (diagnostic build only): shared counter of UI-thread
++  // onUpdate calls, owned by the app (globalThis store). Undefined if absent.
++  const diagUi = (globalThis as any).__IMAGE_EDIT_DIAG__?.ui;
++
+   const panGesture = Gesture.Pan()
+     .onStart((event) => {
+       const { x: startX, y: startY } = event;
+@@ -644,6 +673,9 @@ const DrawCore = ({
+       }
+     })
+     .onUpdate((event) => {
++      if (diagUi) {
++        diagUi.value += 1;
++      }
+       const { x: currentX, y: currentY, translationX, translationY } = event;
+       const { startX, startY, zone, newlyCreated } = gestureContext.value;
+       if (zone === 'OUT' && newlyCreated === false && mode.value !== 'text') {
+@@ -1321,6 +1353,7 @@ const DrawCore = ({
    // keyboard avoidance for the text input.
  
    const [newLayoutRequested, setNewLayoutRequested] = useState(false);
@@ -300,7 +347,7 @@ index b3f6ad4..41dc7e3 100644
  
    const onLayout = useCallback(async () => {
      if (newLayoutRequested) {
-@@ -1332,6 +1358,13 @@ const DrawCore = ({
+@@ -1332,6 +1365,13 @@ const DrawCore = ({
      }
    }, [actionWithSnapShotUri, newLayoutRequested, captureSnapshot]);
  
@@ -314,7 +361,7 @@ index b3f6ad4..41dc7e3 100644
    const [ratioImage, setRatioImage] = useState<number>(1);
    const [opacity, setOpacity] = useState<number>(1);
  
-@@ -1362,9 +1395,9 @@ const DrawCore = ({
+@@ -1362,9 +1402,9 @@ const DrawCore = ({
                        ref={viewShot}
                        options={{
                          format: 'jpg',
@@ -326,7 +373,7 @@ index b3f6ad4..41dc7e3 100644
                      >
                        <ImageBackground source={image} style={styles.bgImage}>
                          <DrawPad
-@@ -1373,6 +1406,9 @@ const DrawCore = ({
+@@ -1373,6 +1413,9 @@ const DrawCore = ({
                            onPressItem={onPressItem}
                            onTextHeightChange={onTextHeightChange}
                            ratioImage={ratioImage}
@@ -336,7 +383,7 @@ index b3f6ad4..41dc7e3 100644
                          />
                        </ImageBackground>
                      </ViewShot>
-@@ -1394,6 +1430,7 @@ const DrawCore = ({
+@@ -1394,6 +1437,7 @@ const DrawCore = ({
                        onPressItem={onPressItem}
                        onTextHeightChange={onTextHeightChange}
                        ratioImage={ratioImage}
