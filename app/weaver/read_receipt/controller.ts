@@ -240,9 +240,9 @@ export class ReadReceiptController {
         this.request(ids, this.epoch);
     }
 
-    // 続ける条件: 1対1 でない、または基準の投稿（対象のうち最も新しいもの）の値が 0
+    // 続ける条件: 1対1 でない、または基準の投稿（対象のうち最も新しいもの）の値が無いか 0
     private shouldRepeat(base: PostModel) {
-        return !this.isDirect || ReadReceiptStore.getCount(this.serverUrl, this.scope, base.id) === 0;
+        return !this.isDirect || (ReadReceiptStore.getCount(this.serverUrl, this.scope, base.id) ?? 0) === 0;
     }
 
     private planNextRepeat(start: number, base: PostModel) {

@@ -62,6 +62,7 @@ export const ReadReceiptStore = {
     },
 
     // 要求した ID だけを見る。整数で 0 以上 READ_MAX_COUNT 以下の値だけを、max(今の値, 応答の値) で入れる。
+    // 値が無いところへの 0 も入れて知らせる（「サーバーが 0 人と答えた」と「まだ答えが無い」を分ける）。
     // 不正な値・応答に無い ID・要求していない ID は変えない。入れ物が無ければ何もしない（作らない）。
     apply(serverUrl: string, channelId: string, requestedIds: string[], counts: Record<string, unknown>): void {
         const container = containers.get(key(serverUrl, channelId));
@@ -77,8 +78,8 @@ export const ReadReceiptStore = {
             if (!isValidCount(value)) {
                 continue;
             }
-            const current = container.counts.get(id) ?? 0;
-            const next = Math.max(current, value);
+            const current = container.counts.get(id);
+            const next = current === undefined ? value : Math.max(current, value);
             if (next !== current) {
                 container.counts.set(id, next);
                 notify(byPost?.get(id));
@@ -86,8 +87,9 @@ export const ReadReceiptStore = {
         }
     },
 
-    getCount(serverUrl: string, channelId: string, postId: string): number {
-        return containers.get(key(serverUrl, channelId))?.counts.get(postId) ?? 0;
+    // 値が無い（応答前・応答に無い・入れ物が無い）ときは undefined
+    getCount(serverUrl: string, channelId: string, postId: string): number | undefined {
+        return containers.get(key(serverUrl, channelId))?.counts.get(postId);
     },
 
     getIsDirect(serverUrl: string, channelId: string): boolean {

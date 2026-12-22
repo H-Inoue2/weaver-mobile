@@ -62,11 +62,18 @@ const ReadReceiptRow = ({serverUrl, theme, post, scope}: RowProps) => {
         alignSelf: 'flex-start' as const,
     }), [theme.centerChannelColor]);
 
-    if (count < 1) {
+    // 値が無い（応答前・応答に無い投稿・対象外のチャンネル）あいだは何も出さない
+    if (count === undefined) {
         return null;
     }
 
-    const {text, label} = readReceiptText(locale, ReadReceiptStore.getIsDirect(serverUrl, scope), count);
+    // サーバーが 0 を返したとき: 1対1 は何も出さず、それ以外は「既読 0」を出す
+    const isDirect = ReadReceiptStore.getIsDirect(serverUrl, scope);
+    if (isDirect && count < 1) {
+        return null;
+    }
+
+    const {text, label} = readReceiptText(locale, isDirect, count);
     return (
         <Text
             accessibilityLabel={label}
