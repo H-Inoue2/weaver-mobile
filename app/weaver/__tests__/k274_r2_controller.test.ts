@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe('K274-R2-UT-03 制御（ReadReceiptController）', () => {
-    it('K274-R2-UT-03 ①-1 reset: 古い応答 R1 は、置き場が開き直された後でも捨てる（最後の getCount＝R2 の 1。照合が無いと R1 の 3 が入る）。reset の後は値が 0・要求 0 回', async () => {
+    it('K274-R2-UT-03 ①-1 reset: 古い応答 R1 は、置き場が開き直された後でも捨てる（最後の getCount＝R2 の 1。照合が無いと R1 の 3 が入る）。reset の後は値なし・要求 0 回', async () => {
         const A = postId(1);
         script = (i) => (i === 1 ? {after: 10, result: {kind: 'counts', counts: {[A]: 1}}} : 'hold'); // 疑似時計の中で作った 0ms の時計は 1ms になる（sinon）ので、10ms で返す
         const {ctl, channelId} = await start([own(1)]);
@@ -91,7 +91,7 @@ describe('K274-R2-UT-03 制御（ReadReceiptController）', () => {
         expect(ReadReceiptStore.getCount(SERVER, channelId, A)).toBe(1);
 
         ctl.reset();
-        expect(ReadReceiptStore.getCount(SERVER, channelId, A)).toBe(0);
+        expect(ReadReceiptStore.getCount(SERVER, channelId, A)).toBeUndefined();
         const before = calls.length;
         await tick(15 * MINUTE);
         expect(calls).toHaveLength(before);
@@ -169,6 +169,17 @@ describe('K274-R2-UT-03 制御（ReadReceiptController）', () => {
             expect(t - times[i]).toBeGreaterThanOrEqual(APP_MIN_INTERVAL);
         });
         expect(times.filter((t) => t >= REPEAT_LIMIT)).toEqual([]);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+        ['値なし（応答にその投稿が無い）', {}],
+        ['0 人', {[postId(1)]: 0}],
+    ])('K274-R2-UT-03 ⑧ 1対1・%s のあいだは取り直しを続ける', async (_name, counts) => {
+        script = () => ({after: 10, result: {kind: 'counts', counts}});
+        await start([own(1, BASE)], true);
+        await tick(2 * MINUTE);
+
+        expect(calls.length).toBeGreaterThan(1);
     });
 
     it('K274-R2-UT-03 ⑦ 見えている集合が自分の対象 → 他人の投稿だけに変わる: 要求はそれ以上出ない（合計 1 回。0 件の postIds を送らない）', async () => {

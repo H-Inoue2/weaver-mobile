@@ -43,29 +43,29 @@ describe('K274-R2-UT-02 置き場（ReadReceiptStore）', () => {
         ['③-2 負の数 -1', -1],
         ['③-3 小数 1.5', 1.5],
         ['③-4 2^53（上限 READ_MAX_COUNT 超の代表。整数なので上限の検査だけが止める）', Number.MAX_SAFE_INTEGER + 1],
-    ])('K274-R2-UT-02 %s → 入らない（0 のまま）', (_name, bad) => {
+    ])('K274-R2-UT-02 %s → 入らない（値なしのまま）', (_name, bad) => {
         const ch = open();
         ReadReceiptStore.apply(S, ch, [A], {[A]: bad});
 
-        expect(ReadReceiptStore.getCount(S, ch, A)).toBe(0);
+        expect(ReadReceiptStore.getCount(S, ch, A)).toBeUndefined();
     });
 
-    it('K274-R2-UT-02 ④ 要求 [A,B,C]・counts={A:2}（B は事前に 1）→ A=2・B=1（変わらない・NaN にならない）・C=0', () => {
+    it('K274-R2-UT-02 ④ 要求 [A,B,C]・counts={A:2}（B は事前に 1）→ A=2・B=1（変わらない・NaN にならない）・C=値なし', () => {
         const ch = open();
         ReadReceiptStore.apply(S, ch, [B], {[B]: 1});
         ReadReceiptStore.apply(S, ch, [A, B, C], {[A]: 2});
 
         expect(ReadReceiptStore.getCount(S, ch, A)).toBe(2);
         expect(ReadReceiptStore.getCount(S, ch, B)).toBe(1);
-        expect(ReadReceiptStore.getCount(S, ch, C)).toBe(0);
+        expect(ReadReceiptStore.getCount(S, ch, C)).toBeUndefined();
     });
 
-    it('K274-R2-UT-02 ⑤ 要求 [A]・counts={A:2, X:5} → A=2・X=0（要求していない ID は入らない）', () => {
+    it('K274-R2-UT-02 ⑤ 要求 [A]・counts={A:2, X:5} → A=2・X=値なし（要求していない ID は入らない）', () => {
         const ch = open();
         ReadReceiptStore.apply(S, ch, [A], {[A]: 2, [X]: 5});
 
         expect(ReadReceiptStore.getCount(S, ch, A)).toBe(2);
-        expect(ReadReceiptStore.getCount(S, ch, X)).toBe(0);
+        expect(ReadReceiptStore.getCount(S, ch, X)).toBeUndefined();
     });
 
     it('K274-R2-UT-02 ⑥ close の後の apply → 何も入らない・投げない', () => {
@@ -73,6 +73,6 @@ describe('K274-R2-UT-02 置き場（ReadReceiptStore）', () => {
         ReadReceiptStore.close(S, ch);
 
         expect(() => ReadReceiptStore.apply(S, ch, [A], {[A]: 2})).not.toThrow();
-        expect(ReadReceiptStore.getCount(S, ch, A)).toBe(0);
+        expect(ReadReceiptStore.getCount(S, ch, A)).toBeUndefined();
     });
 });
