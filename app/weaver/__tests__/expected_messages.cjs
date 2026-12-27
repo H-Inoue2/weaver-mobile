@@ -81,6 +81,10 @@ const KEYS = [
     'weaver.embed.offline.body',
     'weaver.embed.retry',
     'weaver.embed.relogin',
+    'weaver.embed.back',
+    'weaver.embed.unavailable',
+    'weaver.embed.tab.label',
+    'weaver.embed.tab.badge',
 ];
 
 const JA = {
@@ -178,6 +182,10 @@ const JA = {
     'weaver.embed.offline.body': '電波の状態を確かめて、もう一度お試しください。',
     'weaver.embed.retry': 'もう一度',
     'weaver.embed.relogin': 'ログインし直してください。',
+    'weaver.embed.back': '戻る',
+    'weaver.embed.unavailable': 'このサーバーでは、ワークフローとカレンダーをアプリの中で開けません。',
+    'weaver.embed.tab.label': 'ワークフローとカレンダー',
+    'weaver.embed.tab.badge': 'あなたの番 {n} 件',
     'weaver.notification_notice.body_no_docs': '通知が届きませんか？まず、すべての端末にテスト通知を送って、正常に届くか確認してください。解決しない場合は、管理者にお問い合わせください。',
 };
 
@@ -270,6 +278,10 @@ const EN = {
     'weaver.embed.offline.body': 'Check your connection and try again.',
     'weaver.embed.retry': 'Try again',
     'weaver.embed.relogin': 'Please log in again.',
+    'weaver.embed.back': 'Back',
+    'weaver.embed.unavailable': 'Workflow and Calendar can\'t be opened in the app on this server.',
+    'weaver.embed.tab.label': 'Workflow and Calendar',
+    'weaver.embed.tab.badge': '{n} for you',
     'weaver.notification_notice.body_no_docs': 'Not receiving notifications? Start by sending a test notification to all your devices to check if they’re working as expected. If issues persist, please contact your administrator.',
 };
 

@@ -6,10 +6,13 @@
 // 作り: 1つの表。各行は「iPhone なら先へ進む」前提をそろえてから、os を android にして呼ぶ。
 
 import {renderHook} from '@testing-library/react-native';
+import React from 'react';
 
+import {Preferences} from '@constants';
 import DatabaseManager from '@database/manager';
 import {navigateToScreen} from '@screens/navigation';
 import {NavigationStore} from '@store/navigation_store';
+import {renderWithIntlAndTheme} from '@test/intl-test-helper';
 
 import {openInAppBrowser} from '../in_app_browser';
 
@@ -35,14 +38,42 @@ jest.mock('@store/navigation_store', () => ({
 }));
 jest.mock('@managers/network_manager', () => ({__esModule: true, default: {getClient: jest.fn()}}));
 
+// ⑤ はタブの帯（TabBar）を描く。上流のタブの絵は中身を見ないので空にする
+jest.mock('@screens/home/tab_bar/account', () => () => null);
+jest.mock('@screens/home/tab_bar/home', () => () => null);
+jest.mock('@screens/home/tab_bar/mentions', () => () => null);
+jest.mock('@screens/home/tab_bar/saved_messages', () => () => null);
+jest.mock('@screens/home/tab_bar/search', () => () => null);
+
 const S = 'https://mm.test';
 const S2 = 'https://mm2.test';
 const payload = {post_id: 'post1', channel_id: 'channelid0000000000000000a'} as never;
+
+jest.mock('@context/server', () => ({
+    ...jest.requireActual('@context/server'),
+    useServerUrl: () => 'https://mm.test',
+}));
 
 const world = makeWorld({os: 'android', global: {[URLS_KEY]: {[S]: B2}}, clock: makeClock()});
 const net = makeNet();
 
 type Row = [string, () => Promise<void>];
+
+// expo-router は、(home) にルートのファイルがあれば Tabs.Screen を書かなくても state.routes に足す（末尾）。
+// 独自の TabBar は index 以外を全部描くので、Android でタブが無いことは TabBar の描画で見る。
+const tabBar = (os: 'ios' | 'android') => {
+    world.os = os;
+    const names = ['channel_list', 'search', 'mentions', 'saved_messages', 'account', 'index', 'weaver_work'];
+    const routes = names.map((name) => ({key: name, name}));
+    const descriptors = Object.fromEntries(names.map((name) => [name, {options: {tabBarButtonTestID: `tab_bar.${name}.tab`}}]));
+    const TabBar = require('@screens/home/tab_bar').default;
+    return renderWithIntlAndTheme(React.createElement(TabBar, {
+        state: {index: 0, routes, history: [{key: 'channel_list'}]},
+        descriptors,
+        navigation: {navigate: jest.fn(), emit: jest.fn(() => ({defaultPrevented: false}))},
+        theme: Preferences.THEMES.denim,
+    }));
+};
 
 const rows: Row[] = [
     ['① openWeaverLink: アプリ内ブラウザだけ（同じ url・fallback）', async () => {
@@ -109,11 +140,21 @@ const rows: Row[] = [
 
         expect(net.doFetch).not.toHaveBeenCalled();
     }],
+    ['⑤ タブの帯: Weaver のタブは iPhone にあって Android に無い', async () => {
+        const ios = tabBar('ios');
+        expect(ios.queryByTestId('tab_bar.weaver_work.tab')).not.toBeNull();
+        ios.unmount();
+
+        const android = tabBar('android');
+        expect(android.queryByTestId('tab_bar.account.tab')).not.toBeNull();
+        expect(android.queryByTestId('tab_bar.weaver_work.tab')).toBeNull();
+    }],
 ];
 
 describe('UT-59 Android は今の動きのまま（§9.3.1）', () => {
     it.each(rows)('%s', async (_name, run) => {
         jest.clearAllMocks();
+        world.os = 'android';
         install(require('../embed/deps').embedDeps, world);
         require('@managers/network_manager').default.getClient.mockImplementation(net.getClient);
         await run();

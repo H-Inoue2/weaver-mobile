@@ -51,7 +51,7 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
         expect(hits).toEqual([]);
     });
 
-    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど35ファイル', () => {
+    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど38ファイル', () => {
         const EXPECTED = [
             'app/screens/settings/about/about.tsx',
             'app/screens/settings/settings.tsx',
@@ -96,6 +96,11 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             'app/actions/local/session/index.ts',
             'app/actions/remote/notifications.ts',
             'app/routes/(authenticated)/weaver_embed.tsx',
+
+            // K-279 R4（下のタブ）: タブの絵・タブのルート・Android でタブを置かない判定（§9.3.1。設計 §9.4 の37に _layout が漏れ＝D-100）
+            'app/screens/home/tab_bar/index.tsx',
+            'app/routes/(authenticated)/(home)/weaver_work.tsx',
+            'app/routes/(authenticated)/(home)/_layout.tsx',
         ].sort();
         const specRe = /(?:from\s+|import\s+|require\(\s*)['"]([^'"]+)['"]/g;
         const hits = sourceFiles(['app']).filter((f) => {

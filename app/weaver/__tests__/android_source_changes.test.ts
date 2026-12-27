@@ -218,6 +218,11 @@ describe('ソース変更（詳細設計 §2.2）', () => {
             'app/actions/remote/notifications.ts',
             'app/init/launch.ts',
             'app/routes/(authenticated)/weaver_embed.tsx',
+
+            // R4: タブの並び・タブの絵・タブのルート
+            'app/routes/(authenticated)/(home)/_layout.tsx',
+            'app/screens/home/tab_bar/index.tsx',
+            'app/routes/(authenticated)/(home)/weaver_work.tsx',
         ];
         const exceptions = new Set(['WEAVER.md', '.gitignore', '.gitattributes', 'package.json', 'package-lock.json', ...k114Upstream, ...k120Upstream, ...k139Ios, ...k172Ios, ...k172Upstream, ...k275Upstream, ...k274Upstream, ...k279Upstream]);
         const outside = [...names].filter((n) => !allowedPrefix.test(n) && !exceptions.has(n) && !/^\.claude\//.test(n));

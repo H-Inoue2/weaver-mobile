@@ -471,6 +471,13 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/actions/remote/notifications.ts',
             'app/init/launch.ts',
 
+            // K-279 R4: タブの札と画面・タブのルート・上流2件
+            'app/weaver/embed/work_tab_icon.tsx',
+            'app/weaver/embed/work_screen.tsx',
+            'app/routes/(authenticated)/(home)/weaver_work.tsx',
+            'app/routes/(authenticated)/(home)/_layout.tsx',
+            'app/screens/home/tab_bar/index.tsx',
+
             // 通知アイコンを吹き出し＋W に差し替えた（上流の画像のままだと公開用の検査 AG5 で止まる）。画像5件の名指し（res/ 全体は許可しない）
             ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((f) => `android/app/src/main/res/mipmap-${f}/ic_notification.png`),
         ]);
