@@ -12,10 +12,11 @@
 
 export {};
 
-const s = require('./android_test_support.cjs');
-const w = require('./android_workflow_rules.cjs');
 const fs = require('fs');
 const path = require('path');
+
+const s = require('./android_test_support.cjs');
+const w = require('./android_workflow_rules.cjs');
 
 jest.setTimeout(300000);
 afterAll(() => s.cleanup());
