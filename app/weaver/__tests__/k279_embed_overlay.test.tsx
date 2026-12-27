@@ -16,7 +16,7 @@ import {act, fireEvent, renderWithIntlAndTheme} from '@test/intl-test-helper';
 
 import {openInAppBrowser} from '../in_app_browser';
 
-const {B2, flush, deferred, makeWorld, makeNet, install, webviews} = require('./k279_embed_fakes.cjs');
+const {B, B2, flush, deferred, makeWorld, makeNet, install, webviews} = require('./k279_embed_fakes.cjs');
 
 jest.mock('react-native-webview', () => require('./k279_embed_fakes.cjs').webViewModule(), {virtual: true});
 jest.mock('../in_app_browser', () => ({openInAppBrowser: jest.fn()}));
@@ -157,14 +157,14 @@ const setNumber = async (userId?: number, total?: string) => {
     await settle();
 };
 
-const renderView = async (ref?: React.RefObject<any>) => {
+const renderView = async (ref?: React.RefObject<any>, baseUrl = B2, initialUrl = PAGE) => {
     const EmbedView = require('../embed/embed_view').default;
     const view = renderWithIntlAndTheme(
         <EmbedView
             ref={ref}
             serverUrl={server}
-            baseUrl={B2}
-            initialUrl={PAGE}
+            baseUrl={baseUrl}
+            initialUrl={initialUrl}
             kind='overlay'
             onPhase={(p: string) => phases.push(p)}
         />,
@@ -369,6 +369,30 @@ describe('§21 T-2 入口の確認の段を通す（GA-2・D-109）', () => {
 
         expect(lastPhase()).toBe('shown');
         expect(openInAppBrowser).not.toHaveBeenCalled();
+    });
+
+    it('確認の画面→土台の段→他ホストの段→土台: 土台の段の次も通す', async () => {
+        const calendar = `${B}/calendar`;
+        await renderView(undefined, B, calendar);
+
+        expect(await ask(calendar)).toBe(true);
+        expect(await ask(CF)).toBe(true);
+        expect(await ask(`${B}/cdn-cgi/access/authorized?token=s3cret`)).toBe(true);
+        expect(await ask(HOP)).toBe(true);
+        expect(await ask(calendar)).toBe(true);
+
+        expect(openInAppBrowser).not.toHaveBeenCalled();
+    });
+
+    it('確認の画面の後でも、埋め込みを作り直した後の他ホストの段は通さない', async () => {
+        await renderView();
+        await ask(CF);
+        const first = webviews.current().id;
+        await fire('onContentProcessDidTerminate');
+        expect(webviews.current().id).not.toBe(first);
+
+        expect(await ask(HOP)).toBe(false);
+        expect(openInAppBrowser).toHaveBeenCalledWith(HOP, expect.any(Function));
     });
 
     it('Redmine の画面から他ホストの段: 断って、外で開く', async () => {
