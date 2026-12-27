@@ -97,7 +97,7 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             'app/actions/remote/notifications.ts',
             'app/routes/(authenticated)/weaver_embed.tsx',
 
-            // K-279 R4（下のタブ）: タブの絵・タブのルート・Android でタブを置かない判定（§9.3.1。設計 §9.4 の37に _layout が漏れ＝D-100）
+            // K-279 R4（下のタブ）: タブの絵・タブのルート・Android でタブを置かない判定（§9.3.1。設計 §9.4 の37に _layout が漏れ＝D-101）
             'app/screens/home/tab_bar/index.tsx',
             'app/routes/(authenticated)/(home)/weaver_work.tsx',
             'app/routes/(authenticated)/(home)/_layout.tsx',
