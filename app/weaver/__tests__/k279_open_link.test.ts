@@ -9,9 +9,8 @@ import {createIntl} from 'react-intl';
 import {Alert} from 'react-native';
 
 import * as DeepLinkUtils from '@utils/deep_link';
-import * as Links from '@utils/url/links';
-
 import * as UrlUtils from '@utils/url';
+import * as Links from '@utils/url/links';
 
 import {openInAppBrowser} from '../in_app_browser';
 

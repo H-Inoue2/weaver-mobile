@@ -32,7 +32,8 @@ type World = {
 
 function world(os: 'ios' | 'android', browser: Record<string, unknown> | 'noop'): World {
     jest.resetModules();
-    jest.useFakeTimers();
+    // Date だけを偽にする（全タイマーを偽にすると async のテスト本体が進まず時間切れになる）
+    jest.useFakeTimers({doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask', 'hrtime', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback']});
     jest.setSystemTime(T0);
 
     const openBrowserAsync = jest.fn();
@@ -149,9 +150,13 @@ describe('K-279 T-5 iPhone: 表示中にアプリが呼ばれたら閉じる（R
     const rows: Row[] = [
         {name: '通知を開いた → dismissBrowser 1回', fire: (w) => w.notifHandlers[0]()},
         {name: 'URL が届いた → dismissBrowser 1回', fire: (w) => w.urlHandlers[0]({url: 'weaver://x'})},
-        {name: 'dismissBrowser が例外でも外へ出ない', setup: (w) => w.dismissBrowser.mockImplementation(() => {
-            throw new Error('not open');
-        }), fire: (w) => w.notifHandlers[0]()},
+        {
+            name: 'dismissBrowser が例外でも外へ出ない',
+            setup: (w) => w.dismissBrowser.mockImplementation(() => {
+                throw new Error('not open');
+            }),
+            fire: (w) => w.notifHandlers[0](),
+        },
     ];
 
     it.each(rows)('$name', async ({fire, setup}) => {
