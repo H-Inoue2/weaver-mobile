@@ -20,6 +20,8 @@ describe('UT-31 classifyNavigation（GA-1・§4.2）', () => {
     // Mattermost と Redmine が同じホストの別のパスにある構成
     const SAME_HOST = {baseUrl: B2, serverUrl: 'https://x.test', isTopFrame: true};
 
+    const HOP = 'https://x.example/cdn-cgi/access/ltp/a?b';
+
     const rows: Array<[string, object, string]> = [
         [`${B}/issues/12`, TOP, 'embed'],
         ['HTTPS://Redmine.TEST:443/issues/1', TOP, 'embed'],
@@ -64,6 +66,18 @@ describe('UT-31 classifyNavigation（GA-1・§4.2）', () => {
         // 枠の中からはアプリの画面を開かない（D-89）
         ['mattermost://', SUB, 'block'],
         ['https://mm.test/team/pl/abc', SUB, 'block'],
+
+        // §21 T-1: 入口の確認の段（直前に許した最上位が確認の画面か段の時だけ。最上位・https・/cdn-cgi/access/ の下）
+        [HOP, {...TOP, after: 'cf'}, 'access_hop'],
+        [HOP, {...TOP, after: 'hop'}, 'access_hop'],
+        [HOP, {...TOP, after: 'other'}, 'browser'],
+        [HOP, {...SUB, after: 'cf'}, 'block'],
+        ['https://x.example/cdn-cgi/accessx', {...TOP, after: 'cf'}, 'browser'],
+        ['http://x.example/cdn-cgi/access/ltp/a', {...TOP, after: 'cf'}, 'browser'],
+        ['https://u:p@x.example/cdn-cgi/access/ltp/a', {...TOP, after: 'cf'}, 'browser'],
+        ['https://x.example:8443/cdn-cgi/access/ltp/a', {...TOP, after: 'cf'}, 'browser'],
+        ['https://mm.test/cdn-cgi/access/ltp/a', {...TOP, after: 'cf'}, 'access_hop'],
+        [`${B}/cdn-cgi/access/ltp/a`, {...TOP, after: 'cf'}, 'embed'],
     ];
 
     it.each(rows)('%s %j → %s', (url, ctx, expected) => {

@@ -58,6 +58,8 @@ const PAGE = `${B2}/issues/1`;
 const PAGE2 = `${B2}/issues/2`;
 const CF = 'https://acme.cloudflareaccess.com/cdn-cgi/access/login/x';
 const OUTSIDE = 'https://example.org/x';
+const HOP = 'https://hop.example/cdn-cgi/access/ltp/a?token=s3cret';
+const HOP2 = 'https://hop2.example/cdn-cgi/access/ltp/b?token=s3cret';
 
 let world: any;
 let net: any;
@@ -155,10 +157,11 @@ const setNumber = async (userId?: number, total?: string) => {
     await settle();
 };
 
-const renderView = async () => {
+const renderView = async (ref?: React.RefObject<any>) => {
     const EmbedView = require('../embed/embed_view').default;
     const view = renderWithIntlAndTheme(
         <EmbedView
+            ref={ref}
             serverUrl={server}
             baseUrl={B2}
             initialUrl={PAGE}
@@ -307,6 +310,211 @@ describe('UT-48 2段目: 判断を聞かずに始まった読み込み（GA-2・
         expect(webviews.live()).toHaveLength(stopped ? 0 : 1);
         expect(phases[phases.length - 1]).toBe(stopped ? 'offline' : 'loading_first');
         expect(logged().includes('K-279: nav guard loop')).toBe(stopped);
+    });
+});
+
+// §21: 段・断りの記録は固定の語だけ（ホスト名・パス・クエリを写さない）
+const expectFixedWords = (...lines: string[]) => {
+    for (const line of lines) {
+        expect(logged()).toContain(`K-279: nav ${line}`);
+    }
+    expect(logged().filter((l) => (/https:|example|cdn-cgi|s3cret/).test(l))).toEqual([]);
+};
+
+// 部品は転送のたびに判断関数を呼ぶ（§21.1）。許す・断るの答えを返す
+const ask = (url: string, isTopFrame = true) => fire('onShouldStartLoadWithRequest', {url, isTopFrame, navigationType: 'other'});
+const HOP_FIELDS = 'access_hop top=y scheme=https host=other path=access';
+const lastPhase = () => phases[phases.length - 1];
+
+const shownAt = async (ref?: React.RefObject<any>) => {
+    const view = await renderView(ref);
+    await ask(PAGE2);
+    await loadStart(PAGE2);
+    await loadEnd(PAGE2);
+    expect(lastPhase()).toBe('shown');
+    return view;
+};
+
+describe('§21 T-2 入口の確認の段を通す（GA-2・D-109）', () => {
+    it('表示中に 土台→確認の画面→他ホストの段: 通して覆い、開かず、覚えず、土台の完了で外す', async () => {
+        const ref = React.createRef<any>();
+        await shownAt(ref);
+        const first = webviews.current().id;
+
+        await ask(PAGE2);
+        expect(await ask(CF)).toBe(true);
+        expect(await ask(HOP)).toBe(true);
+        expect(await ask(HOP2)).toBe(true); // 段の次の段
+        await loadStart(HOP);
+
+        expect(lastPhase()).toBe('loading_first');
+        expect(openInAppBrowser).not.toHaveBeenCalled();
+        expect(webviews.current().id).toBe(first);
+        expect(ref.current.currentUrl()).toBe(PAGE2);
+
+        await loadEnd(PAGE2);
+        expect(lastPhase()).toBe('shown');
+        expectFixedWords(`pass ${HOP_FIELDS}`);
+    });
+
+    it('最初の読み込みで 土台→確認の画面→段→土台（カレンダー）: 表示まで進む', async () => {
+        await renderView();
+
+        expect(await ask(PAGE)).toBe(true);
+        expect(await ask(CF)).toBe(true);
+        expect(await ask(HOP)).toBe(true);
+        await loadStart(HOP);
+        expect(await ask(PAGE)).toBe(true);
+        await loadEnd(PAGE);
+
+        expect(lastPhase()).toBe('shown');
+        expect(openInAppBrowser).not.toHaveBeenCalled();
+    });
+
+    it('Redmine の画面から他ホストの段: 断って、外で開く', async () => {
+        await shownAt();
+        await ask(PAGE2);
+
+        expect(await ask(HOP)).toBe(false);
+
+        expect(openInAppBrowser).toHaveBeenCalledTimes(1);
+        expect(openInAppBrowser).toHaveBeenCalledWith(HOP, expect.any(Function));
+        expectFixedWords('refuse browser top=y scheme=https host=other path=access');
+    });
+
+    it('アプリから開く道（別タブ）の段は、確認の画面の直後でも埋め込みに入れず外で開く', async () => {
+        await renderView();
+        await ask(CF);
+
+        await fire('onOpenWindow', {nativeEvent: {targetUrl: HOP}});
+
+        expect(webviews.current().props.source).toEqual({uri: PAGE});
+        expect(openInAppBrowser).toHaveBeenCalledTimes(1);
+        expect(openInAppBrowser).toHaveBeenCalledWith(HOP, expect.any(Function));
+    });
+});
+
+describe('§21 T-3 段の読み込みが完了したら、覆ったまま次を待つ（D-110）', () => {
+    const completeHop = async () => {
+        await shownAt();
+        await ask(CF);
+        await ask(HOP);
+        await loadStart(HOP);
+        const id = webviews.current().id;
+        await loadEnd(HOP);
+
+        expect(lastPhase()).toBe('loading_first');
+        expect(openInAppBrowser).not.toHaveBeenCalled();
+        expect(webviews.current().calls).not.toContain('stopLoading');
+        expect(webviews.current().id).toBe(id);
+    };
+
+    it('次の読み込みが無ければ、10秒で「つながりません」', async () => {
+        await completeHop();
+
+        await advance(9900);
+        expect(lastPhase()).toBe('loading_first');
+        await advance(200);
+
+        expect(lastPhase()).toBe('offline');
+        expect(openInAppBrowser).not.toHaveBeenCalled();
+        expectFixedWords(`wait ${HOP_FIELDS}`, `timeout ${HOP_FIELDS}`);
+    });
+
+    it('10秒の前に次の読み込みが始まれば、待ちを捨てる', async () => {
+        await completeHop();
+
+        await advance(5000);
+        await ask(PAGE);
+        await loadStart(PAGE);
+        await advance(20000);
+
+        expect(lastPhase()).toBe('loading_first');
+        expect(webviews.live()).toHaveLength(1);
+    });
+});
+
+describe('§21 T-4 覆っている間の段（D-108）', () => {
+    it('段では覆いを保ち、土台の完了で照合する（ずれなら覆い直す）', async () => {
+        const gate = deferred();
+        world.cookies.clearAll.
+            mockImplementationOnce(world.cookies.clear).
+            mockImplementation(() => gate.promise.then(world.cookies.clear));
+        try {
+            await setNumber(7);
+            const view = await renderView();
+            await loadEnd();
+            await ready(8);
+            expect(view.getByText(RELOGIN)).toBeTruthy();
+
+            await ask(CF);
+            await ask(HOP);
+            await loadStart(HOP);
+            expect(lastPhase()).toBe('covering');
+            await loadEnd(HOP);
+            expect(lastPhase()).toBe('covering');
+            expect(view.getByText(RELOGIN)).toBeTruthy();
+            expect(world.cookies.clearAll).toHaveBeenCalledTimes(1);
+
+            await ask(PAGE);
+            await loadStart(PAGE);
+            await ready(9);
+            await loadEnd(PAGE);
+
+            expect(world.cookies.clearAll).toHaveBeenCalledTimes(2);
+            expect(view.getByText(RELOGIN)).toBeTruthy();
+        } finally {
+            await act(async () => {
+                gate.resolve(undefined);
+                await flush();
+            });
+            await settle();
+        }
+    });
+});
+
+describe('§21 T-5 最初の読み込みで断ったら、ぐるぐるを残さない（D-111）', () => {
+    it.each([
+        ['読み込み中・最上位の外', false, true, 'offline', 'browser'],
+        ['表示中・最上位の外', true, true, 'shown', 'browser'],
+        ['読み込み中・枠の中の拒否', false, false, 'loading_first', 'block'],
+    ])('%s → %s のあと %s', async (_name, loaded, isTopFrame, phase, navClass) => {
+        await renderView();
+        if (loaded) {
+            await loadEnd();
+        }
+
+        const answer = await ask(`${OUTSIDE}?token=s3cret`, isTopFrame);
+
+        expect(answer).toBe(false);
+        expect(lastPhase()).toBe(phase);
+        expect(openInAppBrowser).toHaveBeenCalledTimes(navClass === 'browser' ? 1 : 0);
+        expectFixedWords(`refuse ${navClass} top=${isTopFrame ? 'y' : 'n'} scheme=https host=other path=other`);
+    });
+
+    it('覆っている間に、古い画面の断りが届いても「つながりません」にしない', async () => {
+        const gate = deferred();
+        world.cookies.clearAll.mockImplementation(() => gate.promise.then(world.cookies.clear));
+        await setNumber(7);
+        await renderView();
+        await loadEnd();
+        const old = webviews.current();
+        await ready(8);
+        expect(lastPhase()).toBe('covering');
+
+        await act(async () => {
+            old.props.onShouldStartLoadWithRequest({url: OUTSIDE, isTopFrame: true, navigationType: 'other'});
+            await flush();
+        });
+        await settle();
+        expect(lastPhase()).toBe('covering');
+
+        await act(async () => {
+            gate.resolve(undefined);
+            await flush();
+        });
+        await settle();
+        expect(webviews.live()).toHaveLength(1);
     });
 });
 
