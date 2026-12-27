@@ -383,10 +383,14 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             guard(navClass, url);
             return;
         }
-        if (navClass === 'embed') {
-            lastUrl = url;
+        // 土台のホストの段も覚えない（§21.2）
+        const baseHop = navClass === 'embed' && isAccessPath(url);
+        if (!baseHop) {
+            if (navClass === 'embed') {
+                lastUrl = url;
+            }
+            pageUrl = url;
         }
-        pageUrl = url;
         if (state.phase === 'shown') {
             update({loading: true});
         }

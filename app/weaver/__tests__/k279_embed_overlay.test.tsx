@@ -384,6 +384,30 @@ describe('§21 T-2 入口の確認の段を通す（GA-2・D-109）', () => {
         expect(openInAppBrowser).not.toHaveBeenCalled();
     });
 
+    it('土台の段の読み込みで「つながりません」→［もう一度］は、一度きりの URL でなく元の URL', async () => {
+        const calendar = `${B}/calendar`;
+        const baseHop = `${B}/cdn-cgi/access/authorized?token=s3cret`;
+        const ref = React.createRef<any>();
+        const view = await renderView(ref, B, calendar);
+
+        await ask(calendar);
+        await ask(CF);
+        expect(await ask(baseHop)).toBe(true);
+        await loadStart(baseHop);
+        expect(ref.current.currentUrl()).toBe(calendar);
+
+        await fire('onError', {nativeEvent: {url: baseHop}});
+        expect(lastPhase()).toBe('offline');
+        await act(async () => {
+            fireEvent.press(view.getByText(RETRY));
+            await flush();
+        });
+        await settle();
+
+        expect(webviews.current().props.source).toEqual({uri: calendar});
+        expect(ref.current.currentUrl()).toBe(calendar);
+    });
+
     it('確認の画面の後でも、埋め込みを作り直した後の他ホストの段は通さない', async () => {
         await renderView();
         await ask(CF);
