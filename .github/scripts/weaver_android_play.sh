@@ -189,7 +189,9 @@ upload_and_release() {
     request 'edits.tracks.update' "$WORK/update.json" -X PUT -H "@$WORK/play.hdr" -H 'Content-Type: application/json' --data-binary "@$WORK/release.json" "$PLAY_API/edits/$EDIT_ID/tracks/$TRACK"
 
     # Without the parameter Play would cancel a review in progress and resubmit. It must stop instead.
-    request 'edits.commit' "$WORK/commit.json" -X POST -H "@$WORK/play.hdr" -H 'Content-Type: application/json' --data-binary '' "$PLAY_API/edits/$EDIT_ID:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+    # The commit can take longer than the default of request(). Timing out here would report a failure and
+    # try to discard an edit that Play may already have committed.
+    request 'edits.commit' "$WORK/commit.json" --max-time 600 -X POST -H "@$WORK/play.hdr" -H 'Content-Type: application/json' --data-binary '' "$PLAY_API/edits/$EDIT_ID:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
     COMMITTED=1
 }
 
