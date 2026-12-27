@@ -47,12 +47,6 @@ const openApproval = async (serverUrl: string, payload: NotificationData | undef
     if (!postId || !channelId) {
         return;
     }
-    const now = embedDeps.now();
-    if (handled?.postId === postId && now - handled.at < NOTIFY_DEDUPE_MS) {
-        return;
-    }
-    handled = {postId, at: now};
-
     const {database} = DatabaseManager.getServerDatabaseAndOperator(serverUrl);
     const channel = await getChannelById(database, channelId);
     if (channel?.type !== General.DM_CHANNEL) {
@@ -87,9 +81,17 @@ const openApproval = async (serverUrl: string, payload: NotificationData | undef
     // 土台は状態ができてから決まる（終了からの起動では、口の答えが後から来る）
     const {baseUrl} = getHomeState(serverUrl);
     const url = baseUrl ? urls.find((candidate) => isApprovalLink(candidate, baseUrl)) : undefined;
-    if (url) {
-        await openEmbedOverlay(serverUrl, url);
+    if (!url) {
+        return;
     }
+
+    // 開く直前に確かめて覚える。先に覚えると、途中で終わった経路が後の経路まで止める（D-95）
+    const now = embedDeps.now();
+    if (handled?.postId === postId && now - handled.at < NOTIFY_DEDUPE_MS) {
+        return;
+    }
+    handled = {postId, at: now};
+    await openEmbedOverlay(serverUrl, url);
 };
 
 export const openApprovalAfterNotification = async (

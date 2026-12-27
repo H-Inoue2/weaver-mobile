@@ -309,12 +309,16 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         }
         const {url, canGoBack} = event.nativeEvent;
         noteCanGoBack(canGoBack);
-        if (state.phase === 'loading_first' || (state.phase === 'covering' && coverKey === key)) {
+        const uncovered = state.phase === 'covering' && coverKey === key;
+        if (state.phase === 'loading_first' || uncovered) {
             setPhase('shown');
         }
         if (state.phase === 'shown') {
             update({loading: false});
             props().onTitle?.(titleForPath(url, props().baseUrl));
+        }
+        if (uncovered) {
+            judge(); // 覆っている間に覚えた番号を照合する（D-96）
         }
     };
 
@@ -372,6 +376,8 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             if (state.phase === 'loading_first' || state.phase === 'shown') {
                 pageUserId = message.userId;
                 judge();
+            } else if (state.phase === 'covering' && coverKey === key) {
+                pageUserId = message.userId;
             }
         } else if (state.phase === 'shown') {
             props().onDone?.(message.kind);

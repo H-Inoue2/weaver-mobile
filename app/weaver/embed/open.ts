@@ -13,6 +13,7 @@ import {dismissBottomSheet, navigateBack, navigateToHomeTab, navigateToScreen} f
 import {NavigationStore} from '@store/navigation_store';
 import {handleDeepLink, matchDeepLink} from '@utils/deep_link';
 import {logWarning} from '@utils/log';
+import {tryOpenURL} from '@utils/url';
 
 import {openInAppBrowser} from '../in_app_browser';
 
@@ -112,6 +113,12 @@ export const handleAppLink = async (url: string, serverUrl: string, from: 'overl
         const database = DatabaseManager.serverDatabases[serverUrl]?.database;
         const siteURL = database ? await getConfigValue(database, 'SiteURL') : undefined;
         const match = matchDeepLink(url, serverUrl, siteURL);
+
+        // 深いリンクでない https は、閉じずにアプリ内ブラウザで開く（閉じるとどこにも出ない。D-97）
+        if (!match && (/^https:/i).test(url)) {
+            openInAppBrowser(url, () => tryOpenURL(url));
+            return;
+        }
         if (from === 'overlay') {
             await closeEmbedOverlay();
         }

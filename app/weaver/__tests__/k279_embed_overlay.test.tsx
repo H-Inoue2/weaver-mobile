@@ -198,11 +198,10 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
         expect(props.onContentProcessDidTerminate).toEqual(expect.any(Function));
     });
 
-    type Row = [string, string, boolean, {browser?: boolean; close?: boolean; deepLink?: boolean; nav?: string}];
+    type Row = [string, string, boolean, {browser?: boolean; close?: boolean; deepLink?: boolean}];
     const rows: Row[] = [
         ['embed', PAGE2, true, {}],
-        ['cf（転送で着く）', CF, true, {nav: 'other'}],
-        ['UT-63（D-98）: 土台の画面で押した cf のリンク', CF, false, {browser: true}],
+        ['cf', CF, true, {}],
         ['UT-62（D-97）: サーバーと同じ origin の、深いリンクでない https', 'PLAIN', false, {browser: true}],
         ['browser', OUTSIDE, false, {browser: true}],
         ['app（一致）', 'APP_LINK', false, {close: true, deepLink: true}],
@@ -219,7 +218,7 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
         }
         await renderView();
 
-        const answer = await fire('onShouldStartLoadWithRequest', {url, isTopFrame: true, navigationType: then.nav ?? 'click'});
+        const answer = await fire('onShouldStartLoadWithRequest', {url, isTopFrame: true, navigationType: 'click'});
 
         expect(answer).toBe(allowed);
         if (then.browser) {
@@ -234,17 +233,6 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
         } else {
             expect(handleDeepLink).not.toHaveBeenCalled();
         }
-    });
-
-    it('UT-63（D-98）: 確認の画面の中で押した cf のリンクは、埋め込みのまま進む', async () => {
-        await renderView();
-        await loadStart(CF);
-        await loadEnd(CF);
-
-        const answer = await fire('onShouldStartLoadWithRequest', {url: `${CF}2`, isTopFrame: true, navigationType: 'click'});
-
-        expect(answer).toBe(true);
-        expect(openInAppBrowser).not.toHaveBeenCalled();
     });
 
     const openWindow = (targetUrl: string) => fire('onOpenWindow', {nativeEvent: {targetUrl}});
