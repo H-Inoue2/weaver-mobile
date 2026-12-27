@@ -198,10 +198,12 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
         expect(props.onContentProcessDidTerminate).toEqual(expect.any(Function));
     });
 
-    type Row = [string, string, boolean, {browser?: boolean; close?: boolean; deepLink?: boolean}];
+    type Row = [string, string, boolean, {browser?: boolean; close?: boolean; deepLink?: boolean; nav?: string}];
     const rows: Row[] = [
         ['embed', PAGE2, true, {}],
-        ['cf', CF, true, {}],
+        ['cf（転送で着く）', CF, true, {nav: 'other'}],
+        ['UT-63（D-98）: 土台の画面で押した cf のリンク', CF, false, {browser: true}],
+        ['UT-62（D-97）: サーバーと同じ origin の、深いリンクでない https', 'PLAIN', false, {browser: true}],
         ['browser', OUTSIDE, false, {browser: true}],
         ['app（一致）', 'APP_LINK', false, {close: true, deepLink: true}],
         ['素の mattermost://', 'mattermost://', false, {close: true}],
@@ -209,14 +211,15 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
     ];
 
     it.each(rows)('読み込みの判断: %s', async (_name, raw, allowed, then) => {
-        const url = raw === 'APP_LINK' ? `${server}/team/pl/abc` : raw;
+        const inServer: Record<string, string> = {APP_LINK: `${server}/team/pl/abc`, PLAIN: `${server}/help/about`};
+        const url = inServer[raw] ?? raw;
         const match = {type: 'permalink', url};
         if (then.deepLink) {
             jest.mocked(matchDeepLink).mockReturnValue(match as never);
         }
         await renderView();
 
-        const answer = await fire('onShouldStartLoadWithRequest', {url, isTopFrame: true, navigationType: 'click'});
+        const answer = await fire('onShouldStartLoadWithRequest', {url, isTopFrame: true, navigationType: then.nav ?? 'click'});
 
         expect(answer).toBe(allowed);
         if (then.browser) {
@@ -231,6 +234,17 @@ describe('UT-47 部品の設定と、判断関数の配線（GA-1・D-51）', ()
         } else {
             expect(handleDeepLink).not.toHaveBeenCalled();
         }
+    });
+
+    it('UT-63（D-98）: 確認の画面の中で押した cf のリンクは、埋め込みのまま進む', async () => {
+        await renderView();
+        await loadStart(CF);
+        await loadEnd(CF);
+
+        const answer = await fire('onShouldStartLoadWithRequest', {url: `${CF}2`, isTopFrame: true, navigationType: 'click'});
+
+        expect(answer).toBe(true);
+        expect(openInAppBrowser).not.toHaveBeenCalled();
     });
 
     const openWindow = (targetUrl: string) => fire('onOpenWindow', {nativeEvent: {targetUrl}});
@@ -533,6 +547,41 @@ describe('UT-52 本人の照合の到着順（GA-5・FR-14・§5.3）', () => {
         expect(view.getByText(RELOGIN)).toBeTruthy();
         expect(view.getByText(RETRY)).toBeTruthy();
         expect(phases[phases.length - 1]).toBe('blocked');
+    });
+});
+
+describe('UT-61 覆っている間に、作り直した画面の ready が来る（GA-5・D-96）', () => {
+    it.each([
+        ['別の番号 → 覆いを外した直後に照合して、もう一度覆う', 9, true],
+        ['サーバーと同じ番号 → 覆いを外して使える', 7, false],
+    ])('%s', async (_name, userId, again) => {
+        // 1回目の消去はすぐ済み、2回目があれば止めておく（覆っている状態を見る）
+        const gate = deferred();
+        world.cookies.clearAll.
+            mockImplementationOnce(world.cookies.clear).
+            mockImplementation(() => gate.promise.then(world.cookies.clear));
+        try {
+            await setNumber(7);
+            const view = await renderView();
+            await loadEnd();
+            await ready(8);
+            expect(view.getByText(RELOGIN)).toBeTruthy();
+            expect(webviews.live()).toHaveLength(1);
+            const rebuilt = webviews.current().id;
+
+            await ready(userId as number);
+            await loadEnd();
+
+            expect(world.cookies.clearAll).toHaveBeenCalledTimes(again ? 2 : 1);
+            expect(webviews.live().map((w: {id: number}) => w.id)).toEqual(again ? [] : [rebuilt]);
+            expect(Boolean(view.queryByText(RELOGIN))).toBe(again);
+        } finally {
+            await act(async () => {
+                gate.resolve(undefined);
+                await flush();
+            });
+            await settle();
+        }
     });
 });
 

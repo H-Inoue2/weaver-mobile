@@ -200,6 +200,25 @@ describe('UT-56 会話が出てから1回だけ開く（FR-08・§8.2・D-76）'
         expect(overlay()).toHaveBeenCalledTimes(2);
     });
 
+    it('UT-60（D-95）: 投稿が DB に無い1回目は「扱った」にしない → 有りになってから2経路が同時に来ても1回だけ開く', async () => {
+        const server = nextServer();
+        await usable(server);
+        const data = payload();
+        const {openApprovalAfterLaunch} = require('../embed/notification');
+        jest.mocked(getPostById).mockResolvedValue(undefined);
+        await run(notify(server, data));
+
+        post(APPROVAL);
+        visible = Screens.CHANNEL_LIST;
+        const both = Promise.all([notify(server, data), openApprovalAfterLaunch(server, data, undefined)]);
+        await clock.advance(500);
+        visible = Screens.CHANNEL;
+        await clock.settle(both, 15000);
+
+        expect(overlay()).toHaveBeenCalledTimes(1);
+        expect(overlay()).toHaveBeenCalledWith(server, APPROVAL);
+    });
+
     it('通知のサーバー B（選択中は A）→ B の土台で判定して B で開く', async () => {
         const a = nextServer();
         const b = nextServer();
