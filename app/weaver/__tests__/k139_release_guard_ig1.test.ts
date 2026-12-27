@@ -491,7 +491,7 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         const pd = (git(['diff', '093e1c1bdc', '--', 'package.json']).stdout as string).replace(/\r/g, '').split('\n');
         expect(pd.filter((l) => l.startsWith('-') && !l.startsWith('---'))).toEqual([]);
         const pAdded = pd.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim().replace(/,$/, '')).sort();
-        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"', '"react-native-webview": "13.16.2"']);
+        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"', '"react-native-webview": "14.0.1"']);
     });
     it('IT-19 k139Ios の2件（swift・iOS ワークフロー）が基点 01fbf86bb8 との差分に実在する（例外の過大残存防止）', () => {
         const r = android.git(['diff', '--name-only', android.BASE_SHA]);
