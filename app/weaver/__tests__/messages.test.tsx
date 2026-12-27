@@ -47,8 +47,8 @@ describe('messages.ts: 表の整合', () => {
             expect(k.startsWith('weaver.')).toBe(true);
         }
     });
-    it('UT-14 必須56キー（22キー＋K-275 の weaver.image_edit.* 31キー＋K-274 の weaver.read_receipt.* 3キー）が en・ja の両方にあり、キー集合はちょうどその56個', () => {
-        expect(KEYS).toHaveLength(56);
+    it('UT-14 必須74キー（22キー＋K-275 の weaver.image_edit.* 31キー＋K-274 の weaver.read_receipt.* 3キー＋K-279 の weaver.embed.* 18キー）が en・ja の両方にあり、キー集合はちょうどその74個', () => {
+        expect(KEYS).toHaveLength(74);
         expect(Object.keys(en).sort()).toEqual([...KEYS].sort());
         expect(Object.keys(ja).sort()).toEqual([...KEYS].sort());
     });

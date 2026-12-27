@@ -463,6 +463,14 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/weaver/in_app_browser.ts',
             'app/utils/url/links.ts',
 
+            // K-279 R3: 埋め込みの新規の自社 TS 13件・重ね画面のルート・上流の変更（use_home_effects・screens は上の案件で許可済み）
+            ...['rules', 'home_client', 'home_store', 'home_hook', 'purge', 'open', 'notification', 'deps'].map((f) => `app/weaver/embed/${f}.ts`),
+            ...['embed_view', 'embed_bar', 'info_panel', 'embed_menu', 'overlay_screen'].map((f) => `app/weaver/embed/${f}.tsx`),
+            'app/routes/(authenticated)/weaver_embed.tsx',
+            'app/actions/local/session/index.ts',
+            'app/actions/remote/notifications.ts',
+            'app/init/launch.ts',
+
             // 通知アイコンを吹き出し＋W に差し替えた（上流の画像のままだと公開用の検査 AG5 で止まる）。画像5件の名指し（res/ 全体は許可しない）
             ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((f) => `android/app/src/main/res/mipmap-${f}/ic_notification.png`),
         ]);
@@ -478,12 +486,12 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         const wAdded = wd.filter((l) => l.startsWith('+') && !l.startsWith('+++'));
         expect([wRemoved.length, wAdded.length]).toEqual([2, 2]);
         expect(wAdded.filter((l) => l.includes('git fetch --no-tags --depth=1 origin') && l.includes('093e1c1bdc'))).toHaveLength(1);
-        // K-275: package.json の基準からの差分は、依存1行の追加だけ（版は ^ なしの固定。削除行は0）。Android ワークフローの行と同じ型で、差分0の検出力を落とさない
+        // K-275・K-279: package.json の基準からの差分は、依存2行の追加だけ（版は ^ なしの固定。削除行は0）。Android ワークフローの行と同じ型で、差分0の検出力を落とさない
         expect(names.has('package.json')).toBe(true);
         const pd = (git(['diff', '093e1c1bdc', '--', 'package.json']).stdout as string).replace(/\r/g, '').split('\n');
         expect(pd.filter((l) => l.startsWith('-') && !l.startsWith('---'))).toEqual([]);
         const pAdded = pd.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim().replace(/,$/, '')).sort();
-        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"']);
+        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"', '"react-native-webview": "14.0.1"']);
     });
     it('IT-19 k139Ios の2件（swift・iOS ワークフロー）が基点 01fbf86bb8 との差分に実在する（例外の過大残存防止）', () => {
         const r = android.git(['diff', '--name-only', android.BASE_SHA]);
