@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): after opening a notification, a link to a Weaver approval in a bot DM also opens in the embedded screen (app/weaver/embed/notification.ts).
+
 import {Platform} from 'react-native';
 
 import {addChannelToDefaultCategory, storeCategories} from '@actions/local/category';
@@ -22,6 +24,8 @@ import EphemeralStore from '@store/ephemeral_store';
 import {logWarning} from '@utils/log';
 import {emitNotificationError} from '@utils/notification';
 import {processPostsFetched} from '@utils/post';
+
+import {openApprovalAfterNotification} from '../../weaver/embed/notification';
 
 import type {Model} from '@nozbe/watermelondb';
 
@@ -214,7 +218,7 @@ export const backgroundNotification = async (serverUrl: string, notification: No
     }
 };
 
-export const openNotification = async (serverUrl: string, notification: NotificationWithData) => {
+const openNotificationUpstream = async (serverUrl: string, notification: NotificationWithData) => {
     // Wait for initial launch to kick in if needed
     await new Promise((r) => setTimeout(r, 500));
 
@@ -269,6 +273,12 @@ export const openNotification = async (serverUrl: string, notification: Notifica
         forceLogoutIfNecessary(serverUrl, error);
         return {error};
     }
+};
+
+export const openNotification = async (serverUrl: string, notification: NotificationWithData) => {
+    const result = await openNotificationUpstream(serverUrl, notification);
+    openApprovalAfterNotification(serverUrl, notification.payload, result);
+    return result;
 };
 
 export const sendTestNotification = async (serverUrl: string): Promise<{status?: 'OK'; error?: unknown}> => {

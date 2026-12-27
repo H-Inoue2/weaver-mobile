@@ -3,6 +3,7 @@
 
 // Modified for Weaver (K-39, 2026-10): development-only log of the launch props (to find where an invalid-link alert comes from).
 // Modified for Weaver (K-172, 2026-11): also calls useWeaverNotifyDefaults (app/weaver/notify_defaults_hook.ts), which sets the default notification settings once per user.
+// Modified for Weaver (K-279, 2026-12): also calls useWeaverHome (app/weaver/embed/home_hook.ts), which asks the server about the embedded Weaver screen.
 
 import {useHardwareKeyboardEvents} from '@mattermost/hardware-keyboard';
 import {useEffect, useCallback, useMemo} from 'react';
@@ -23,6 +24,7 @@ import {logDebug, logError} from '@utils/log';
 import {alertChannelArchived, alertChannelRemove, alertTeamRemove} from '@utils/navigation';
 import {notificationError} from '@utils/notification';
 
+import {useWeaverHome} from '../../../weaver/embed/home_hook';
 import {useWeaverNotifyDefaults} from '../../../weaver/notify_defaults_hook';
 
 import type {DeepLinkWithData, LaunchProps} from '@typings/launch';
@@ -46,6 +48,7 @@ export function useHomeScreenEffects(props: LaunchProps) {
     const serverUrl = useServerUrl();
 
     useWeaverNotifyDefaults(serverUrl, appState);
+    useWeaverHome(serverUrl, appState);
 
     useDidMount(() => {
         SecurityManager.start();

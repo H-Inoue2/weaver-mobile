@@ -80,7 +80,7 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 |---|---|
 | `app/screens/settings/about/about.tsx` | ロゴ・タイトル・規約リンクを Weaver の部品に差し替え、Mattermost 社への宣伝リンクを削除（帰属表記は残した） |
 | `app/screens/settings/settings.tsx` | 「アカウントの削除について」の項目を About の直下に追加 |
-| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加。画面ID `IMAGE_EDIT`（モーダル。画像を添付する前の編集画面。K-275）を追加 |
+| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加。画面ID `IMAGE_EDIT`（モーダル。画像を添付する前の編集画面。K-275）を追加。画面ID `WEAVER_EMBED`（アプリ内の埋め込みの重ね画面。K-279）を追加 |
 | `app/components/post_draft/quick_actions/attachment_quick_action/index.tsx` | 添付メニューの結果を受け取る `onUploadFiles` を `withImageEdit`（`app/weaver/image_edit/intercept.ts`）で包み、画像1件のときだけ編集画面を開く（それ以外は元の関数にそのまま渡す。K-275） |
 | `app/screens/login/sso_options.tsx` | GitLab 互換ボタンの文言・画像を Weaver に |
 | `app/components/system_avatar/index.tsx` | システム投稿のアバターを Weaver のロゴに |
@@ -114,9 +114,9 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/screens/report_a_problem/index.ts` | アプリのログのダウンロードを常に無効にする（同上。K-39） |
 | `app/screens/settings/report_problem/index.ts` | 同上（設定画面側の入口。K-39） |
 | `app/screens/settings/display/display.tsx` | 表示設定に「言語」の項目（`app/weaver/components/settings_language_item`）を追加（K-39） |
-| `app/init/launch.ts` | 起動 URL が SSO の戻り URL のときは、ディープリンク起動として扱わない（`app/weaver/sso_callback_url.ts`。K-39） |
+| `app/init/launch.ts` | 起動 URL が SSO の戻り URL のときは、ディープリンク起動として扱わない（`app/weaver/sso_callback_url.ts`。K-39）。通知からの起動のときは、ボットの DM の稟議のリンクを重ね画面でも開く（`app/weaver/embed/notification.ts`。K-279） |
 | `app/routes/+native-intent.ts` | SSO の戻り URL（スキーム有無とも）をディープリンク処理より前に無視する。ログイン後に「無効なリンク」が出ないように（K-39） |
-| `app/screens/home/hooks/use_home_effects.ts` | 開発ビルド（`__DEV__`）だけで、起動時の props を記録する（無効なリンクの警告の出どころの調査用。クエリ文字列は記録しない。K-39）。あわせて、通知の初期値（個人＝すべて・タウンスクエア＝メンションのみ）を、利用者ごとに1回だけ整える処理（`app/weaver/notify_defaults_hook.ts`）を呼ぶ（K-172） |
+| `app/screens/home/hooks/use_home_effects.ts` | 開発ビルド（`__DEV__`）だけで、起動時の props を記録する（無効なリンクの警告の出どころの調査用。クエリ文字列は記録しない。K-39）。あわせて、通知の初期値（個人＝すべて・タウンスクエア＝メンションのみ）を、利用者ごとに1回だけ整える処理（`app/weaver/notify_defaults_hook.ts`）を呼ぶ（K-172）。アプリ内の埋め込みの状態をサーバーへ聞く処理（`app/weaver/embed/home_hook.ts`）を呼ぶ（K-279） |
 | `app/screens/home/channel_list/servers/servers_list/server_item/index.ts` | `SHOW_PUSH_PROXY_WARNING`（`app/weaver/push_proxy_warning.ts`）が `false` の間、サーバー一覧の各行の警告（文言と三角アイコン）を、画面へ渡す値を `verified` にして止める。端末 DB の検証状態は変えない。戻し方: `SHOW_PUSH_PROXY_WARNING` を `true` にして再ビルド（テスト・他文書の更新が要る。K-120 詳細設計 §6）。K-120 |
 | `app/screens/home/channel_list/categories_list/header/index.ts` | 同じ定数が `false` の間、ホームのサーバー名の横の警告アイコンを止める。注意: 次の K-39 の記述が K-120 で古くなった（ソースは変えない。`true` に戻せば再び正しい）: `app/utils/push_proxy.ts` L24（コメント「ヘッダーの警告アイコン…は従来どおり状態を示す」）、`app/weaver/__tests__/push_proxy_connect_alert.test.ts` L6・L56・L82、`app/utils/push_proxy.test.ts` L74。K-120 |
 | `app/actions/websocket/posts.ts` | 新着で設定するメッセージ数を、チャンネルを既読にした後の最初の1件目から数え直す（既読前の件数を引き継がない）。見えているチャンネル・未読のままのチャンネルは現行どおり積み増し（`app/weaver/unread_badge.ts` の `getNextMessageCount`。K-172） |
@@ -124,10 +124,12 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/components/post_list/post/post.tsx` | チャンネル画面の自分の投稿の本文の下（返信数の上）に、既読の表示の部品（`app/weaver/components/read_receipt.tsx`）を1つ差し込んだ（K-274）。対象でない投稿・チャンネル画面とスレッド画面以外では何も描かない |
 | `app/screens/channel/channel_post_list/channel_post_list.tsx` | 見えている投稿の報告を、既読の取得の制御（`app/weaver/read_receipt/use_read_receipts.ts`）へ渡す hook を1回呼ぶ（K-274）。既存の「既読にする」「古い投稿の読み込み」は変えていない |
 | `app/screens/thread/thread_post_list/thread_post_list.tsx` | スレッド画面でも、見えている投稿の報告を既読の取得の制御へ渡す hook を1回呼ぶ（K-274）。自分の返信にも既読を出すため。上流の既読・フォローの処理は変えていない |
-| `app/utils/url/links.ts` | `openLink` の最後の分岐を2つに分けた: `http`／`https` のリンクは、アプリの上に重ねるブラウザ（`app/weaver/in_app_browser.ts`。iPhone＝Safari の部品、Android＝Chrome のカスタムタブ）で開く。開けないときと、それ以外の種類のリンク（`tel:` ほか）は従来どおり（外のブラウザ → 失敗ならエラー表示）。自サーバーのリンクの処理は変えていない（K-279） |
+| `app/utils/url/links.ts` | `openLink` の最後の分岐を2つに分けた: `http`／`https` のリンクは、アプリの上に重ねるブラウザ（`app/weaver/in_app_browser.ts`。iPhone＝Safari の部品、Android＝Chrome のカスタムタブ）で開く。開けないときと、それ以外の種類のリンク（`tel:` ほか）は従来どおり（外のブラウザ → 失敗ならエラー表示）。自サーバーのリンクの処理は変えていない（K-279）。そのサーバーの Weaver（Redmine）の画面へのリンクは、アプリ内の埋め込みの重ね画面で開き、ほかは従来のアプリ内ブラウザへ渡す（`app/weaver/embed/open.ts`。iPhone だけ） |
+| `app/actions/local/session/index.ts` | `terminateSession` の最初で、アプリ内の埋め込みのログインを消す（`app/weaver/embed/purge.ts`。iPhone だけ。K-279） |
+| `app/actions/remote/notifications.ts` | `openNotification` を、上流の処理の後にボットの DM の稟議のリンクを重ね画面で開く口（`app/weaver/embed/notification.ts`）を呼ぶ形で包んだ。上流の処理と結果は変えていない（K-279） |
 | `app/screens/home/tab_bar/home.tsx` | ホームタブの数字とアプリのアイコンの合計を、自社の購読（`app/weaver/unread_badge_subscription.ts`）の値に替える。通常のチャンネルの未読も数える（一度も開いていないチャンネルは足さない＝K-172/R3）。サーバー一覧のボタンが使う共有の購読は変えない（K-172） |
 | `ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift` | アプリが起動していない間に届いた通知・既読で通知を消したときのアイコンの数字の集計（`getChannelMentions` の SQL）を、通常のチャンネルの未読も数える規則（`app/weaver/unread_badge.ts` と同じ。一度も開いていないチャンネルは足さない＝K-172/R3）に替える。SUM の型は Int64・Double の両方を受ける（K-172） |
 
 `.gitattributes` には、Android のワークフロー・データファイルを LF に固定する行も追加した（K-79）。
 
-新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。
+新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`app/routes/(authenticated)/weaver_embed.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。K-279（アプリ内の埋め込み）は、`package.json` に依存1件（`react-native-webview` 14.0.1）を足した。実装は `app/weaver/embed/`（`ios/`・`Podfile.lock` は変えない）。

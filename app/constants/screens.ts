@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen. K-275 (2026-12): added the IMAGE_EDIT screen id (a modal) for editing an image before attaching it.
+// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen. K-275 (2026-12): added the IMAGE_EDIT screen id (a modal) for editing an image before attaching it. K-279 (2026-12): added the WEAVER_EMBED screen id for the embedded Weaver screen.
 
 import AGENTS_SCREENS from '@agents/constants/screens';
 import PLAYBOOKS_SCREENS from '@playbooks/constants/screens';
@@ -9,6 +9,7 @@ import PLAYBOOKS_SCREENS from '@playbooks/constants/screens';
 const ABOUT = 'about';
 const ACCOUNT_DELETION = 'account_deletion';
 const IMAGE_EDIT = 'image_edit';
+const WEAVER_EMBED = 'weaver_embed';
 const ACCOUNT = 'account';
 const APPS_FORM = 'apps_form';
 const BOTTOM_SHEET = '(bottom_sheet)';
@@ -183,6 +184,7 @@ export default {
     THREAD_OPTIONS,
     USER_PROFILE,
     SHOW_TRANSLATION,
+    WEAVER_EMBED,
     ...PLAYBOOKS_SCREENS,
     ...AGENTS_SCREENS,
 } as const;

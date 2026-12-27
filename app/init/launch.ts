@@ -2,6 +2,7 @@
 // See LICENSE.txt for license information.
 
 // Modified for Weaver (K-39, 2026-10): a launch URL that is an SSO redirect is not treated as a deep link launch.
+// Modified for Weaver (K-279, 2026-12): a launch from a notification also opens a Weaver approval link in the embedded screen (app/weaver/embed/notification.ts).
 
 import {AppState, DeviceEventEmitter, Linking, Platform} from 'react-native';
 import {Notifications} from 'react-native-notifications';
@@ -29,6 +30,7 @@ import {logInfo} from '@utils/log';
 import {convertToNotificationData} from '@utils/notification';
 import {removeProtocol} from '@utils/url';
 
+import {openApprovalAfterLaunch} from '../weaver/embed/notification';
 import {isSsoCallbackUrl} from '../weaver/sso_callback_url';
 
 import type {DeepLinkWithData, LaunchProps} from '@typings/launch';
@@ -267,7 +269,8 @@ async function determineAuthenticatedRoute(props: LaunchProps): Promise<ExpoRout
             const extra = props.extra as NotificationWithData;
             const openPushNotification = Boolean(props.serverUrl && !props.launchError && extra.userInteraction && extra.payload?.channel_id && !extra.payload?.userInfo?.local);
             if (openPushNotification) {
-                pushNotificationEntry(props.serverUrl!, extra.payload!, 'Notification');
+                const pending = pushNotificationEntry(props.serverUrl!, extra.payload!, 'Notification');
+                openApprovalAfterLaunch(props.serverUrl!, extra.payload!, pending);
                 break;
             }
 

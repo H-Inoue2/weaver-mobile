@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): terminateSession first clears the login of the embedded Weaver screen (app/weaver/embed/purge.ts).
+
 import NetInfo from '@react-native-community/netinfo';
 import {Platform} from 'react-native';
 
@@ -22,6 +24,8 @@ import EphemeralStore from '@store/ephemeral_store';
 import {deleteFileCache, deleteFileCacheByDir} from '@utils/file';
 import {logError, logWarning} from '@utils/log';
 import {clearCookiesForServer, getCSRFFromCookie, urlSafeBase64Encode} from '@utils/security';
+
+import {purgeEmbedsForLogout} from '../../../weaver/embed/purge';
 
 const resetLocale = async () => {
     if (Object.keys(DatabaseManager.serverDatabases).length) {
@@ -108,6 +112,7 @@ export const cancelSessionNotification = async (serverUrl: string) => {
 };
 
 export const terminateSession = async (serverUrl: string, removeServer: boolean) => {
+    await purgeEmbedsForLogout(serverUrl, removeServer);
     const errors: Array<{operation: string; error: unknown}> = [];
 
     // Helper to safely execute operations and optionally track errors
