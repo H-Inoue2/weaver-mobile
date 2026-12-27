@@ -1,11 +1,15 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): http/https links that do not open inside the app go to the in-app browser (app/weaver/in_app_browser.ts) instead of the OS default browser; if it cannot open, the previous behavior (tryOpenURL, then the error alert) follows.
+
 import {Alert} from 'react-native';
 
 import {handleDeepLink, matchDeepLink} from '@utils/deep_link';
 
-import {normalizeProtocol, tryOpenURL} from './index';
+import {openInAppBrowser} from '../../weaver/in_app_browser';
+
+import {isValidUrl, normalizeProtocol, tryOpenURL} from './index';
 
 import type {IntlShape} from 'react-intl';
 
@@ -37,6 +41,12 @@ export const openLink = async (link: string, serverUrl: string, siteURL: string,
                 onOpenLinkError(intl);
             });
         }
+    } else if (isValidUrl(url)) {
+        openInAppBrowser(url, () => {
+            tryOpenURL(url, () => {
+                onOpenLinkError(intl);
+            });
+        });
     } else {
         tryOpenURL(url, () => {
             onOpenLinkError(intl);

@@ -124,6 +124,7 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/components/post_list/post/post.tsx` | チャンネル画面の自分の投稿の本文の下（返信数の上）に、既読の表示の部品（`app/weaver/components/read_receipt.tsx`）を1つ差し込んだ（K-274）。対象でない投稿・チャンネル画面とスレッド画面以外では何も描かない |
 | `app/screens/channel/channel_post_list/channel_post_list.tsx` | 見えている投稿の報告を、既読の取得の制御（`app/weaver/read_receipt/use_read_receipts.ts`）へ渡す hook を1回呼ぶ（K-274）。既存の「既読にする」「古い投稿の読み込み」は変えていない |
 | `app/screens/thread/thread_post_list/thread_post_list.tsx` | スレッド画面でも、見えている投稿の報告を既読の取得の制御へ渡す hook を1回呼ぶ（K-274）。自分の返信にも既読を出すため。上流の既読・フォローの処理は変えていない |
+| `app/utils/url/links.ts` | `openLink` の最後の分岐を2つに分けた: `http`／`https` のリンクは、アプリの上に重ねるブラウザ（`app/weaver/in_app_browser.ts`。iPhone＝Safari の部品、Android＝Chrome のカスタムタブ）で開く。開けないときと、それ以外の種類のリンク（`tel:` ほか）は従来どおり（外のブラウザ → 失敗ならエラー表示）。自サーバーのリンクの処理は変えていない（K-279） |
 | `app/screens/home/tab_bar/home.tsx` | ホームタブの数字とアプリのアイコンの合計を、自社の購読（`app/weaver/unread_badge_subscription.ts`）の値に替える。通常のチャンネルの未読も数える（一度も開いていないチャンネルは足さない＝K-172/R3）。サーバー一覧のボタンが使う共有の購読は変えない（K-172） |
 | `ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift` | アプリが起動していない間に届いた通知・既読で通知を消したときのアイコンの数字の集計（`getChannelMentions` の SQL）を、通常のチャンネルの未読も数える規則（`app/weaver/unread_badge.ts` と同じ。一度も開いていないチャンネルは足さない＝K-172/R3）に替える。SUM の型は Int64・Double の両方を受ける（K-172） |
 
