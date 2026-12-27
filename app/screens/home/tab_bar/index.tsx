@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): added the icon of the Weaver bottom tab (embedded workflow and calendar).
+
 import React, {useEffect, useMemo, useState} from 'react';
 import {DeviceEventEmitter, View, TouchableOpacity} from 'react-native';
 import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
@@ -9,6 +11,8 @@ import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Events, Navigation as NavigationConstants, Screens, View as ViewConstants} from '@constants';
 import {useWindowDimensions} from '@hooks/device';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+
+import K279DiagTabIcon from '../../../weaver/embed/k279_diag_tab_icon';
 
 import Account from './account';
 import Home from './home';
@@ -61,6 +65,7 @@ const TabComponents: Record<string, any> = {
     [Screens.MENTIONS]: Mentions,
     [Screens.SAVED_MESSAGES]: SavedMessages,
     [Screens.SEARCH]: Search,
+    [Screens.WEAVER_WORK]: K279DiagTabIcon,
 };
 
 function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {theme: Theme}) {

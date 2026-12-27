@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen. K-275 (2026-12): added the IMAGE_EDIT screen id (a modal) for editing an image before attaching it.
+// Modified for Weaver (K-39, 2026-10): added the ACCOUNT_DELETION screen id for the account-deletion guidance screen. K-275 (2026-12): added the IMAGE_EDIT screen id (a modal) for editing an image before attaching it. K-279 (2026-12): added the WEAVER_EMBED (full screen) and WEAVER_WORK (bottom tab) screen ids for the embedded workflow and calendar.
 
 import AGENTS_SCREENS from '@agents/constants/screens';
 import PLAYBOOKS_SCREENS from '@playbooks/constants/screens';
@@ -9,6 +9,8 @@ import PLAYBOOKS_SCREENS from '@playbooks/constants/screens';
 const ABOUT = 'about';
 const ACCOUNT_DELETION = 'account_deletion';
 const IMAGE_EDIT = 'image_edit';
+const WEAVER_EMBED = 'weaver_embed';
+const WEAVER_WORK = 'weaver_work';
 const ACCOUNT = 'account';
 const APPS_FORM = 'apps_form';
 const BOTTOM_SHEET = '(bottom_sheet)';
@@ -135,6 +137,8 @@ export default {
     GENERIC_BOTTOM_SHEET,
     HOME,
     IMAGE_EDIT,
+    WEAVER_EMBED,
+    WEAVER_WORK,
     INTEGRATION_SELECTOR,
     DIALOG_ROUTER,
     INVITE,
@@ -245,4 +249,5 @@ export const HOME_TAB_SCREENS = new Set<string>([
     MENTIONS,
     SAVED_MESSAGES,
     ACCOUNT,
+    WEAVER_WORK,
 ]);

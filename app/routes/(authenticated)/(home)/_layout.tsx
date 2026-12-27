@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): added the Weaver bottom tab (embedded workflow and calendar) between Saved and Account.
+
 import {Tabs} from 'expo-router';
 import React from 'react';
 
@@ -69,6 +71,15 @@ export default function TabLayout() {
                     href: null,
                     tabBarButtonTestID: 'tab_bar.saved_messages.tab',
                     freezeOnBlur: true,
+                }}
+            />
+            <Tabs.Screen
+                name={Screens.WEAVER_WORK}
+                options={{
+                    title: 'Weaver',
+                    href: null,
+                    tabBarButtonTestID: 'tab_bar.weaver_work.tab',
+                    freezeOnBlur: false,
                 }}
             />
             <Tabs.Screen

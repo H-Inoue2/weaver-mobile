@@ -210,7 +210,15 @@ describe('ソース変更（詳細設計 §2.2）', () => {
         ];
 
         // K-279（投稿のリンクをアプリ内ブラウザで開く）が正当に変える上流1ファイル（案件別の配列）
-        const k279Upstream = ['app/utils/url/links.ts'];
+        const k279Upstream = [
+            'app/utils/url/links.ts',
+
+            // 診断ビルド（main に入れない）: タブの並び・タブの絵・新しいルート2つ
+            'app/routes/(authenticated)/(home)/_layout.tsx',
+            'app/screens/home/tab_bar/index.tsx',
+            'app/routes/(authenticated)/weaver_embed.tsx',
+            'app/routes/(authenticated)/(home)/weaver_work.tsx',
+        ];
         const exceptions = new Set(['WEAVER.md', '.gitignore', '.gitattributes', 'package.json', 'package-lock.json', ...k114Upstream, ...k120Upstream, ...k139Ios, ...k172Ios, ...k172Upstream, ...k275Upstream, ...k274Upstream, ...k279Upstream]);
         const outside = [...names].filter((n) => !allowedPrefix.test(n) && !exceptions.has(n) && !/^\.claude\//.test(n));
         expect(outside).toEqual([]);

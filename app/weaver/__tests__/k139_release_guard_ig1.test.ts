@@ -463,6 +463,14 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/weaver/in_app_browser.ts',
             'app/utils/url/links.ts',
 
+            // K-279 診断ビルド（main に入れない）: 診断の画面・タブの絵・上流 2件・ルート 2件
+            'app/weaver/embed/k279_diag_screen.tsx',
+            'app/weaver/embed/k279_diag_tab_icon.tsx',
+            'app/routes/(authenticated)/(home)/_layout.tsx',
+            'app/screens/home/tab_bar/index.tsx',
+            'app/routes/(authenticated)/weaver_embed.tsx',
+            'app/routes/(authenticated)/(home)/weaver_work.tsx',
+
             // 通知アイコンを吹き出し＋W に差し替えた（上流の画像のままだと公開用の検査 AG5 で止まる）。画像5件の名指し（res/ 全体は許可しない）
             ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((f) => `android/app/src/main/res/mipmap-${f}/ic_notification.png`),
         ]);
@@ -483,7 +491,7 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
         const pd = (git(['diff', '093e1c1bdc', '--', 'package.json']).stdout as string).replace(/\r/g, '').split('\n');
         expect(pd.filter((l) => l.startsWith('-') && !l.startsWith('---'))).toEqual([]);
         const pAdded = pd.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim().replace(/,$/, '')).sort();
-        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"']);
+        expect(pAdded).toEqual(['"react-native-view-shot": "6.4.1"', '"react-native-webview": "13.16.2"']);
     });
     it('IT-19 k139Ios の2件（swift・iOS ワークフロー）が基点 01fbf86bb8 との差分に実在する（例外の過大残存防止）', () => {
         const r = android.git(['diff', '--name-only', android.BASE_SHA]);
