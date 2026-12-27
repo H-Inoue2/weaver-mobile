@@ -179,10 +179,10 @@ describe('messages.ts: 全キー・全言語の常時検査', () => {
         }
     });
 
-    it('UT-36 ja の値は日本語の文字を含む（weaver.sso_login を除く）。en の値は日本語の文字を含まない', () => {
+    it('UT-36 ja の値は日本語の文字を含む（製品名だけの weaver.sso_login・weaver.embed.title.weaver を除く）。en の値は日本語の文字を含まない', () => {
         const jp = /[ぁ-んァ-ヶ一-龠]/;
         for (const key of Object.keys(ja)) {
-            if (key !== 'weaver.sso_login') {
+            if (key !== 'weaver.sso_login' && key !== 'weaver.embed.title.weaver') {
                 expect(ja[key]).toMatch(jp);
             }
         }
