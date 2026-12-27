@@ -51,7 +51,7 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
         expect(hits).toEqual([]);
     });
 
-    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど31ファイル', () => {
+    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど32ファイル', () => {
         const EXPECTED = [
             'app/screens/settings/about/about.tsx',
             'app/screens/settings/settings.tsx',
@@ -88,6 +88,9 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             'app/components/post_list/post/post.tsx',
             'app/screens/channel/channel_post_list/channel_post_list.tsx',
             'app/screens/thread/thread_post_list/thread_post_list.tsx',
+
+            // K-279（投稿のリンクをアプリ内ブラウザで開く）: openLink の分岐1か所
+            'app/utils/url/links.ts',
         ].sort();
         const specRe = /(?:from\s+|import\s+|require\(\s*)['"]([^'"]+)['"]/g;
         const hits = sourceFiles(['app']).filter((f) => {

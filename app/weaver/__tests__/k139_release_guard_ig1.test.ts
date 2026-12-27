@@ -459,10 +459,14 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/screens/channel/channel_post_list/channel_post_list.tsx',
             'app/screens/thread/thread_post_list/thread_post_list.tsx',
 
+            // K-279: 新規の自社 TS 1件・上流 1件（案件別の名指し。k279_ の新規テストは接頭辞で許可）
+            'app/weaver/in_app_browser.ts',
+            'app/utils/url/links.ts',
+
             // 通知アイコンを吹き出し＋W に差し替えた（上流の画像のままだと公開用の検査 AG5 で止まる）。画像5件の名指し（res/ 全体は許可しない）
             ...['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].map((f) => `android/app/src/main/res/mipmap-${f}/ic_notification.png`),
         ]);
-        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_') || n.startsWith('app/weaver/__tests__/k274_');
+        const k172Test = (n: string) => n.startsWith('app/weaver/__tests__/k172_') || n.startsWith('app/weaver/__tests__/k275_') || n.startsWith('app/weaver/__tests__/k274_') || n.startsWith('app/weaver/__tests__/k279_');
         expect([...names].filter((n) => !allowed.has(n) && !k172Test(n))).toEqual([]);
         for (const z of ['app/weaver/__tests__/release_guard.test.ts', 'app/weaver/__tests__/android_shared_only.test.ts', APPD_REL]) {
             expect([z, names.has(z)]).toEqual([z, false]);
