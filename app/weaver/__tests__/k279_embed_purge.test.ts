@@ -330,7 +330,7 @@ describe('UT-44 確かめる先（GA-6・§6.3・D-79。Android）', () => {
 
 describe('UT-45 purgeEmbedsForLogout（FR-13・§6.5）', () => {
     const setup = async () => {
-        const world = makeWorld({os: 'android', global: {[URLS_KEY]: {[S]: B2}}});
+        const world = makeWorld({os: 'ios', global: {[URLS_KEY]: {[S]: B2}}});
         const loaded = load(world);
         await loaded.store.loadRemembered();
         loaded.net.set(S, {version: 1, redmine_url: B2, redmine_user_id: 7, total: '2'});
@@ -348,7 +348,7 @@ describe('UT-45 purgeEmbedsForLogout（FR-13・§6.5）', () => {
         expect(store.getHomeState(S).total).toBeUndefined();
         await world.clock.settle(p);
 
-        expect(world.cookies.get).toHaveBeenCalledWith(`${B2}/`);
+        expect(world.store.store).toHaveBeenCalledWith(PURGE_KEY, {v: 1, origins: expect.arrayContaining([`${B2}/`])});
         expect(Object.prototype.hasOwnProperty.call(world.store.map.get(URLS_KEY) || {}, S)).toBe(!removeServer);
     });
 
