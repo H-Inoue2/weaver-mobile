@@ -63,6 +63,7 @@ type Props = {
     onTitle?: (title: 'workflow' | 'calendar' | 'weaver') => void;
     onCanGoBack?: (canGoBack: boolean) => void;
     onPhase?: (phase: EmbedPhase) => void;
+    isShown?: () => boolean; // 隠れていても生きる埋め込み（タブ）が、今見えているか（D-102）
 };
 
 type Latest = Props & {intl: IntlShape};
@@ -97,6 +98,9 @@ const logMessageForm = (url: string | undefined) => {
     logWarning(`K-279: message form=${form}`);
 };
 
+// 中身が見えない状態。この間は「戻れる」を下げる（D-103）
+const hidesPage = (phase: EmbedPhase) => phase === 'checking' || phase === 'offline' || phase === 'covering' || phase === 'blocked';
+
 const within = (times: number[], now: number) => [...times.filter((t) => now - t < CRASH_WINDOW_MS), now];
 
 function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<object> | null>, render: (snapshot: Snapshot) => void) {
@@ -125,16 +129,22 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         }
     };
 
+    const noteCanGoBack = (value: boolean) => props().onCanGoBack?.(value && !hidesPage(state.phase));
+
+    // 見えていない埋め込みは、ほかの画面の上に何も出さない（D-102）
+    const isShown = () => props().isShown?.() !== false;
+
     const setPhase = (phase: EmbedPhase) => {
         if (state.phase !== phase) {
             update({phase});
+            if (hidesPage(phase)) {
+                noteCanGoBack(false);
+            }
             props().onPhase?.(phase);
         }
     };
 
     const removeWeb = () => update({web: undefined, loading: false});
-
-    const noteCanGoBack = (value: boolean) => props().onCanGoBack?.(value);
 
     const createWeb = (uri: string) => {
         pageUserId = undefined;
@@ -252,6 +262,9 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
 
     // 埋め込みで開かない行き先の扱い
     const dispatch = (navClass: NavClass, url: string) => {
+        if (!isShown()) {
+            return;
+        }
         if (navClass === 'browser') {
             openInAppBrowser(url, () => tryOpenURL(url));
         } else if (navClass === 'app') {
@@ -308,7 +321,6 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             return;
         }
         const {url, canGoBack} = event.nativeEvent;
-        noteCanGoBack(canGoBack);
         const uncovered = state.phase === 'covering' && coverKey === key;
         if (state.phase === 'loading_first' || uncovered) {
             setPhase('shown');
@@ -317,6 +329,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             update({loading: false});
             props().onTitle?.(titleForPath(url, props().baseUrl));
         }
+        noteCanGoBack(canGoBack); // 覆いを外した後に伝える
         if (uncovered) {
             judge(); // 覆っている間に覚えた番号を照合する（D-96）
         }
@@ -348,10 +361,12 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             return;
         }
         recreate();
-        showSnackBar({
-            barType: SNACK_BAR_TYPE.PLUGIN_TOAST,
-            customMessage: getWeaverMessage(props().intl.locale, 'weaver.embed.reloaded'),
-        });
+        if (isShown()) {
+            showSnackBar({
+                barType: SNACK_BAR_TYPE.PLUGIN_TOAST,
+                customMessage: getWeaverMessage(props().intl.locale, 'weaver.embed.reloaded'),
+            });
+        }
     };
 
     const onMessage = (key: number, event: WebViewMessageEvent) => {
@@ -445,6 +460,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
 
     const mount = () => {
         alive = true;
+        noteCanGoBack(false); // 作り直した部品に、前の「戻れる」を残さない
         const {serverUrl} = props();
         const unregister = registerEmbed({drop});
         serverUserId = getHomeState(serverUrl).serverUserId;

@@ -5,7 +5,7 @@
 // 使えるサーバーでは帯と埋め込み（ワークフロー・カレンダー。2つ目は最初に選んだ時に作る）。使えないときは説明だけ。
 
 import {useFocusEffect} from 'expo-router';
-import React, {useCallback, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 import {Screens} from '@constants';
@@ -70,18 +70,31 @@ export default function WorkScreen() {
     const current = useRef({active, back});
     current.current = {active, back};
     const activeView = () => views.current[current.current.active];
+    const focused = useRef(false);
 
-    useFocusEffect(useCallback(() => {
-        refresh(serverUrl, 'tab_focus');
-
-        // 完了の後は、入口の画面を開いているときだけ読み直す（入力の途中の画面を消さない）
+    // 完了の後は、入口の画面を開いているときだけ読み直す（入力の途中の画面を消さない）
+    const reloadStaleEntry = useCallback(() => {
         const view = views.current[current.current.active];
         const state = getHomeState(serverUrl);
         if (state.staleEntry && state.baseUrl && view && isWorkflowEntry(view.currentUrl(), state.baseUrl)) {
             view.reload();
             clearStaleEntry(serverUrl);
         }
-    }, [serverUrl]));
+    }, [serverUrl]);
+
+    useFocusEffect(useCallback(() => {
+        focused.current = true;
+        refresh(serverUrl, 'tab_focus');
+        reloadStaleEntry();
+        return () => {
+            focused.current = false;
+        };
+    }, [serverUrl, reloadStaleEntry]));
+
+    // 切り替えて見えた項目も、古ければ取り直す（D-104）
+    useEffect(() => {
+        reloadStaleEntry();
+    }, [active, reloadStaleEntry]);
 
     const onHardwareBack = useCallback(() => {
         if (current.current.back[current.current.active]) {
@@ -207,6 +220,7 @@ export default function WorkScreen() {
                                     baseUrl={baseUrl!}
                                     initialUrl={`${baseUrl}${PATHS[item]}`}
                                     kind='tab'
+                                    isShown={() => focused.current && current.current.active === item}
                                     onDone={onDone}
                                     onCanGoBack={(value) => {
                                         setBack((before) => (before[item] === value ? before : {...before, [item]: value}));
