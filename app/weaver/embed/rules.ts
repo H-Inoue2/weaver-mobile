@@ -11,6 +11,7 @@ export const HOME_PATH = '/api/v1/weaver_home';
 export const MSG_MAX = 256;
 export const WORKFLOW_PATH = '/weaver_workflow';
 export const CALENDAR_PATH = '/calendar';
+export const ACCESS_PATH = '/cdn-cgi/access/'; // 入口の確認が配下のホストに予約している道
 
 export const THROTTLE_MS = 30000;
 export const DONE_WAIT_MS = 1000;
@@ -22,8 +23,11 @@ export const OPENING_LIMIT_MS = 3000;
 export const NOTIFY_DEDUPE_MS = 10000;
 export const CRASH_WINDOW_MS = 60000;
 export const MISMATCH_LIMIT = 3;
+export const HOP_WAIT_MS = 10000;
 
-export type NavClass = 'embed' | 'cf' | 'frame_ok' | 'app' | 'browser' | 'block';
+export type NavClass = 'embed' | 'cf' | 'frame_ok' | 'access_hop' | 'app' | 'browser' | 'block';
+export type NavAfter = 'cf' | 'hop' | 'other'; // 直前に許した最上位（確認の画面・段・その他）
+export type NavAction = 'pass' | 'refuse' | 'wait' | 'timeout';
 export type DoneKind = 'approve' | 'approve_final' | 'send_back' | 'reject' | 'submit' | 'resubmit';
 export type RejectReason = 'not_ascii' | 'too_long' | 'not_json' | 'bad_mark' | 'bad_ready' | 'bad_done' | 'bad_type';
 export type EmbedPhase = 'checking' | 'loading_first' | 'shown' | 'offline' | 'covering' | 'blocked';
@@ -98,9 +102,13 @@ const pathUnderBase = (url: ParsedUrl, baseUrl: string): string | undefined => {
     return url.pathname.slice(basePath.length);
 };
 
+export const isAccessPath = (url: string): boolean => Boolean(parseUrl(url)?.pathname.startsWith(ACCESS_PATH));
+
+const isCfHost = (hostname: string) => hostname.endsWith(CF_SUFFIX) && hostname.length > CF_SUFFIX.length;
+
 export const classifyNavigation = (
     url: string,
-    ctx: {baseUrl: string; serverUrl: string; isTopFrame: boolean},
+    ctx: {baseUrl: string; serverUrl: string; isTopFrame: boolean; after?: NavAfter},
 ): NavClass => {
     const target = parseUrl(url);
     if (!target) {
@@ -110,8 +118,7 @@ export const classifyNavigation = (
         return 'embed';
     }
 
-    const hostname = lowerAscii(target.hostname);
-    if (isPlainHttps(target) && !target.port && hostname.endsWith(CF_SUFFIX) && hostname.length > CF_SUFFIX.length) {
+    if (isPlainHttps(target) && !target.port && isCfHost(lowerAscii(target.hostname))) {
         return 'cf';
     }
 
@@ -121,6 +128,11 @@ export const classifyNavigation = (
     }
 
     // ここから最上位だけ（枠の中からはアプリの画面もブラウザも開かない）
+    // 入口の確認の段: 確認の画面か段の続きだけ。ホストは問わない（§21.2）
+    if ((ctx.after === 'cf' || ctx.after === 'hop') && isPlainHttps(target) && !target.port && target.pathname.startsWith(ACCESS_PATH)) {
+        return 'access_hop';
+    }
+
     if (target.protocol === 'mattermost:' || target.protocol === 'weaver:') {
         return 'app';
     }
@@ -129,6 +141,33 @@ export const classifyNavigation = (
         return 'app';
     }
     return target.protocol === 'https:' || target.protocol === 'http:' ? 'browser' : 'block';
+};
+
+const SCHEMES: Record<string, string> = {'https:': 'https', 'http:': 'http'};
+
+// 行き先の記録の1行（§21.4）。固定の語だけで、ホスト名・パス・クエリは写さない
+export const navLogLine = (
+    action: NavAction,
+    navClass: NavClass,
+    url: string,
+    ctx: {baseUrl: string; serverUrl: string; isTopFrame: boolean},
+): string => {
+    const target = parseUrl(url);
+    const sameHost = (other: string) => {
+        const parsed = parseUrl(other);
+        return Boolean(target?.hostname && parsed) && hostOf(target!) === hostOf(parsed!);
+    };
+    let host = 'other';
+    if (sameHost(ctx.baseUrl)) {
+        host = 'base';
+    } else if (sameHost(ctx.serverUrl)) {
+        host = 'server';
+    } else if (target && isCfHost(lowerAscii(target.hostname))) {
+        host = 'cf';
+    }
+    const scheme = SCHEMES[target?.protocol ?? ''] ?? 'other';
+    const path = isAccessPath(url) ? 'access' : 'other';
+    return `K-279: nav ${action} ${navClass} top=${ctx.isTopFrame ? 'y' : 'n'} scheme=${scheme} host=${host} path=${path}`;
 };
 
 // iPhone は送った枠の URL、Android は origin だけ（パスが付いて来ても origin で比べる）

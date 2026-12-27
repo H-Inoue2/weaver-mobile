@@ -29,12 +29,17 @@ import {
     classifyNavigation,
     CRASH_WINDOW_MS,
     evaluateIdentity,
+    HOP_WAIT_MS,
+    isAccessPath,
     isTrustedSender,
     MISMATCH_LIMIT,
+    navLogLine,
     parseEmbedMessage,
     titleForPath,
     type DoneKind,
     type EmbedPhase,
+    type NavAction,
+    type NavAfter,
     type NavClass,
 } from './rules';
 
@@ -117,6 +122,9 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
     let mismatchAt: number[] = [];
     let crashAt: number | undefined;
     let retriedAt = -Infinity;
+    let after: NavAfter = 'other'; // 直前に許した最上位の区分（§21.2）
+    const hopUrls = new Set<string>(); // いま続いている段のうち、判断関数が許した URL
+    let hopTimer: ReturnType<typeof embedDeps.setTimeout> | undefined;
     let dropWaiters: Array<() => void> = [];
     const rejected = new Set<string>();
 
@@ -144,9 +152,22 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         }
     };
 
-    const removeWeb = () => update({web: undefined, loading: false});
+    const clearHopWait = () => {
+        if (hopTimer !== undefined) {
+            embedDeps.clearTimeout(hopTimer);
+            hopTimer = undefined;
+        }
+    };
+
+    const removeWeb = () => {
+        clearHopWait();
+        update({web: undefined, loading: false});
+    };
 
     const createWeb = (uri: string) => {
+        clearHopWait();
+        after = 'other';
+        hopUrls.clear();
         pageUserId = undefined;
         pageUrl = uri;
         noteCanGoBack(false);
@@ -212,6 +233,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         if (state.phase === 'offline') {
             return Promise.resolve();
         }
+        clearHopWait();
         epoch += 1;
         const mine = epoch;
         if (state.phase !== 'covering' && state.phase !== 'blocked') {
@@ -255,9 +277,37 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         }
     };
 
-    const classify = (url: string, isTopFrame: boolean) => {
+    // 段の続きかどうかを渡さなければ、段の形は外（browser）になる
+    const classify = (url: string, isTopFrame: boolean, previous: NavAfter = 'other') => {
         const {baseUrl, serverUrl} = props();
-        return classifyNavigation(url, {baseUrl, serverUrl, isTopFrame});
+        return classifyNavigation(url, {baseUrl, serverUrl, isTopFrame, after: previous});
+    };
+
+    // 同じ行は、知らせの捨てた記録と同じく1回だけ
+    const noted = new Set<string>();
+    const noteNav = (action: NavAction, navClass: NavClass, url: string, isTopFrame = true) => {
+        const {baseUrl, serverUrl} = props();
+        const line = navLogLine(action, navClass, url, {baseUrl, serverUrl, isTopFrame});
+        if (!noted.has(line)) {
+            noted.add(line);
+            logWarning(line);
+        }
+    };
+
+    // 許した最上位を覚える（部品は転送のたびに判断関数を呼ぶ）
+    const noteAllowed = (navClass: NavClass, url: string) => {
+        if (navClass === 'cf') {
+            after = 'cf';
+        } else {
+            after = navClass === 'access_hop' || isAccessPath(url) ? 'hop' : 'other';
+        }
+        if (after !== 'hop') {
+            hopUrls.clear();
+        }
+        if (navClass === 'access_hop') {
+            hopUrls.add(url);
+            noteNav('pass', navClass, url);
+        }
     };
 
     // 埋め込みで開かない行き先の扱い
@@ -289,6 +339,23 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
 
     const isStale = (key: number) => state.web?.key !== key;
 
+    // いまの画面の最初の読み込み（覆ったまま作り直した読み込みを含む）の完了を待っている
+    const isAwaiting = (key: number) =>
+        !isStale(key) && (state.phase === 'loading_first' || (state.phase === 'covering' && coverKey === key));
+
+    // 段で読み込みが終わった: 中身を見せずに次の読み込みを待ち、来なければ「つながりません」（D-110）
+    const waitAfterHop = (key: number, navClass: NavClass, url: string) => {
+        noteNav('wait', navClass, url);
+        const expire = () => {
+            hopTimer = undefined;
+            if (isAwaiting(key)) {
+                noteNav('timeout', navClass, url);
+                goOffline();
+            }
+        };
+        hopTimer = embedDeps.setTimeout(expire, HOP_WAIT_MS);
+    };
+
     const reject = (reason: string) => {
         if (!rejected.has(reason)) {
             rejected.add(reason);
@@ -300,8 +367,17 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         if (isStale(key)) {
             return;
         }
+        clearHopWait();
         const {url, canGoBack} = event.nativeEvent;
         noteCanGoBack(canGoBack);
+
+        // 段: 通る間は中身を見せない。作り直しや［ブラウザで開く］に使う URL には覚えない
+        if (hopUrls.has(url)) {
+            if (state.phase === 'shown') {
+                setPhase('loading_first');
+            }
+            return;
+        }
         const navClass = classify(url, true);
         if (navClass !== 'embed' && navClass !== 'cf') {
             guard(navClass, url);
@@ -320,7 +396,18 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         if (isStale(key)) {
             return;
         }
+        clearHopWait();
         const {url, canGoBack} = event.nativeEvent;
+
+        // 見せるのも覆いを外すのも、完了の URL が embed・cf の時だけ（D-108）
+        const navClass = classify(url, true, 'hop');
+        if (navClass !== 'embed' && navClass !== 'cf') {
+            if (isAwaiting(key)) {
+                waitAfterHop(key, navClass, url);
+            }
+            noteCanGoBack(canGoBack);
+            return;
+        }
         const uncovered = state.phase === 'covering' && coverKey === key;
         if (state.phase === 'loading_first' || uncovered) {
             setPhase('shown');
@@ -399,15 +486,27 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         }
     };
 
-    const onShouldStartLoad = (request: ShouldStartLoadRequest) => {
+    const onShouldStartLoad = (key: number, request: ShouldStartLoadRequest) => {
         // Android は最上位だけを聞いて来る（isTopFrame が無いことがある）
-        const navClass = classify(request.url, request.isTopFrame !== false);
-        if (navClass === 'embed' || navClass === 'cf' || navClass === 'frame_ok') {
+        const isTopFrame = request.isTopFrame !== false;
+        const navClass = classify(request.url, isTopFrame, after);
+        if (navClass === 'embed' || navClass === 'cf' || navClass === 'frame_ok' || navClass === 'access_hop') {
+            if (isTopFrame && !isStale(key)) {
+                noteAllowed(navClass, request.url);
+            }
             return true;
         }
+        noteNav('refuse', navClass, request.url, isTopFrame);
 
         // 部品への答えを先に返してから、外へ開く
-        Promise.resolve().then(() => dispatch(navClass, request.url));
+        Promise.resolve().then(() => {
+            dispatch(navClass, request.url);
+
+            // 断った読み込みは完了が来ないので、最初の読み込みのままにしない（D-111）
+            if (isTopFrame && isAwaiting(key)) {
+                goOffline();
+            }
+        });
         return false;
     };
 
@@ -474,6 +573,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         return () => {
             alive = false;
             epoch += 1;
+            clearHopWait();
             unsubscribe();
             unregister();
             flushDrops();
@@ -552,7 +652,7 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
                     ref={webRef}
                     source={{uri: web.uri}}
                     originWhitelist={ORIGIN_WHITELIST}
-                    onShouldStartLoadWithRequest={controller.onShouldStartLoad}
+                    onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
                     onOpenWindow={controller.onOpenWindow}
                     setSupportMultipleWindows={true}
                     applicationNameForUserAgent={USER_AGENT}
