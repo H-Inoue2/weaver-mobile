@@ -83,6 +83,10 @@ export const WEAVER_MESSAGES = {
         'weaver.embed.offline.body': 'Check your connection and try again.',
         'weaver.embed.retry': 'Try again',
         'weaver.embed.relogin': 'Please log in again.',
+        'weaver.embed.back': 'Back',
+        'weaver.embed.unavailable': 'Workflow and Calendar can\'t be opened in the app on this server.',
+        'weaver.embed.tab.label': 'Workflow and Calendar',
+        'weaver.embed.tab.badge': '{n} for you',
     },
     ja: {
         'weaver.sso_login': 'Weaverでログイン',
@@ -159,6 +163,10 @@ export const WEAVER_MESSAGES = {
         'weaver.embed.offline.body': '電波の状態を確かめて、もう一度お試しください。',
         'weaver.embed.retry': 'もう一度',
         'weaver.embed.relogin': 'ログインし直してください。',
+        'weaver.embed.back': '戻る',
+        'weaver.embed.unavailable': 'このサーバーでは、ワークフローとカレンダーをアプリの中で開けません。',
+        'weaver.embed.tab.label': 'ワークフローとカレンダー',
+        'weaver.embed.tab.badge': 'あなたの番 {n} 件',
     },
 };
 

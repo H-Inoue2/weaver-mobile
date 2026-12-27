@@ -23,6 +23,7 @@ export type HomeState = {
     seq: number;
     appliedSeq: number;
     generation: number;
+    staleEntry: boolean; // 完了の後、タブの入口の画面の数が古い（§10.4）
 };
 
 export type RefreshReason = 'connect' | 'foreground' | 'tab_focus' | 'done';
@@ -59,6 +60,7 @@ const entryOf = (serverUrl: string): Entry => {
             seq: 0,
             appliedSeq: 0,
             generation: 0,
+            staleEntry: false,
             pendingDone: false,
             waiters: new Set(),
             listeners: new Set(),
@@ -81,6 +83,7 @@ export const getHomeState = (serverUrl: string): HomeState => {
         seq: entry?.seq ?? 0,
         appliedSeq: entry?.appliedSeq ?? 0,
         generation: entry?.generation ?? 0,
+        staleEntry: entry?.staleEntry ?? false,
     };
 };
 
@@ -231,6 +234,9 @@ const start = (serverUrl: string) => {
             start(serverUrl);
         }
     });
+
+    // 要求中になったことを画面（タブの進行の印）へ知らせる
+    notify(serverUrl);
 };
 
 // この契機の答えを運ぶ要求の番号を返す（出さないときは、今の反映済みの番号）
@@ -295,6 +301,14 @@ export const waitUntilKnown = async (serverUrl: string, ms: number): Promise<boo
     });
 };
 
+export const markStaleEntry = (serverUrl: string) => {
+    entryOf(serverUrl).staleEntry = true;
+};
+
+export const clearStaleEntry = (serverUrl: string) => {
+    entryOf(serverUrl).staleEntry = false;
+};
+
 export const forgetServerMemory = (serverUrl: string) => {
     const entry = entryOf(serverUrl);
     entry.generation += 1;
@@ -306,5 +320,6 @@ export const forgetServerMemory = (serverUrl: string) => {
     entry.requesting = false;
     entry.pendingDone = false;
     entry.lastStartAt = undefined;
+    entry.staleEntry = false;
     notify(serverUrl);
 };

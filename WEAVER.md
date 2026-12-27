@@ -80,7 +80,7 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 |---|---|
 | `app/screens/settings/about/about.tsx` | ロゴ・タイトル・規約リンクを Weaver の部品に差し替え、Mattermost 社への宣伝リンクを削除（帰属表記は残した） |
 | `app/screens/settings/settings.tsx` | 「アカウントの削除について」の項目を About の直下に追加 |
-| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加。画面ID `IMAGE_EDIT`（モーダル。画像を添付する前の編集画面。K-275）を追加。画面ID `WEAVER_EMBED`（アプリ内の埋め込みの重ね画面。K-279）を追加 |
+| `app/constants/screens.ts` | 画面ID `ACCOUNT_DELETION` を追加。画面ID `IMAGE_EDIT`（モーダル。画像を添付する前の編集画面。K-275）を追加。画面ID `WEAVER_EMBED`（アプリ内の埋め込みの重ね画面。K-279）を追加。画面ID `WEAVER_WORK`（下のタブ「ワークフローとカレンダー」。K-279）を追加 |
 | `app/components/post_draft/quick_actions/attachment_quick_action/index.tsx` | 添付メニューの結果を受け取る `onUploadFiles` を `withImageEdit`（`app/weaver/image_edit/intercept.ts`）で包み、画像1件のときだけ編集画面を開く（それ以外は元の関数にそのまま渡す。K-275） |
 | `app/screens/login/sso_options.tsx` | GitLab 互換ボタンの文言・画像を Weaver に |
 | `app/components/system_avatar/index.tsx` | システム投稿のアバターを Weaver のロゴに |
@@ -127,9 +127,11 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/utils/url/links.ts` | `openLink` の最後の分岐を2つに分けた: `http`／`https` のリンクは、アプリの上に重ねるブラウザ（`app/weaver/in_app_browser.ts`。iPhone＝Safari の部品、Android＝Chrome のカスタムタブ）で開く。開けないときと、それ以外の種類のリンク（`tel:` ほか）は従来どおり（外のブラウザ → 失敗ならエラー表示）。自サーバーのリンクの処理は変えていない（K-279）。そのサーバーの Weaver（Redmine）の画面へのリンクは、アプリ内の埋め込みの重ね画面で開き、ほかは従来のアプリ内ブラウザへ渡す（`app/weaver/embed/open.ts`。iPhone だけ） |
 | `app/actions/local/session/index.ts` | `terminateSession` の最初で、アプリ内の埋め込みのログインを消す（`app/weaver/embed/purge.ts`。iPhone だけ。K-279） |
 | `app/actions/remote/notifications.ts` | `openNotification` を、上流の処理の後にボットの DM の稟議のリンクを重ね画面で開く口（`app/weaver/embed/notification.ts`）を呼ぶ形で包んだ。上流の処理と結果は変えていない（K-279） |
+| `app/routes/(authenticated)/(home)/_layout.tsx` | 下のタブに「ワークフローとカレンダー」（`app/routes/(authenticated)/(home)/weaver_work.tsx`）を、保存済みとアカウントの間に足した（iPhone だけ。K-279） |
+| `app/screens/home/tab_bar/index.tsx` | 上のタブの絵と件数の札（`app/weaver/embed/work_tab_icon.tsx`）を対応表に足し、対応していない OS（Android）ではそのタブを並びから外した（K-279） |
 | `app/screens/home/tab_bar/home.tsx` | ホームタブの数字とアプリのアイコンの合計を、自社の購読（`app/weaver/unread_badge_subscription.ts`）の値に替える。通常のチャンネルの未読も数える（一度も開いていないチャンネルは足さない＝K-172/R3）。サーバー一覧のボタンが使う共有の購読は変えない（K-172） |
 | `ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift` | アプリが起動していない間に届いた通知・既読で通知を消したときのアイコンの数字の集計（`getChannelMentions` の SQL）を、通常のチャンネルの未読も数える規則（`app/weaver/unread_badge.ts` と同じ。一度も開いていないチャンネルは足さない＝K-172/R3）に替える。SUM の型は Int64・Double の両方を受ける（K-172） |
 
 `.gitattributes` には、Android のワークフロー・データファイルを LF に固定する行も追加した（K-79）。
 
-新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`app/routes/(authenticated)/weaver_embed.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。K-279（アプリ内の埋め込み）は、`package.json` に依存1件（`react-native-webview` 14.0.1）を足した。実装は `app/weaver/embed/`（`ios/`・`Podfile.lock` は変えない）。
+新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`app/routes/(authenticated)/weaver_embed.tsx`、`app/routes/(authenticated)/(home)/weaver_work.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。K-279（アプリ内の埋め込み）は、`package.json` に依存1件（`react-native-webview` 14.0.1）を足した。実装は `app/weaver/embed/`（`ios/`・`Podfile.lock` は変えない）。

@@ -25,7 +25,7 @@ import {embedDeps} from './deps';
 import EmbedBar from './embed_bar';
 import {showEmbedMenu} from './embed_menu';
 import EmbedView, {type EmbedViewRef} from './embed_view';
-import {getHomeState, refresh, waitForAnswerAfter} from './home_store';
+import {getHomeState, markStaleEntry, refresh, waitForAnswerAfter} from './home_store';
 import {CLOSE_EVENT, closeEmbedOverlay, overlayShown} from './open';
 import {classifyNavigation, DONE_WAIT_MS, doneMessageKey, titleForPath, type DoneKind} from './rules';
 
@@ -108,6 +108,7 @@ export default function OverlayScreen({serverUrl, url}: Props) {
         }
         doneHandled.current = true;
         const seq = refresh(serverUrl, 'done');
+        markStaleEntry(serverUrl); // タブの入口の画面の数は、次に表示した時に読み直す
         const finish = async () => {
             await closeEmbedOverlay();
             const total = await waitForAnswerAfter(serverUrl, seq, DONE_WAIT_MS);

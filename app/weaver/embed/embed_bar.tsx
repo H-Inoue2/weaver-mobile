@@ -14,11 +14,12 @@ import {typography} from '@utils/typography';
 
 type Props = {
     title: string;
-    leftIcon: CompassIconName;
-    leftLabel: string;
-    onLeft: () => void;
-    menuLabel: string;
-    onMenu: () => void;
+    center?: React.ReactNode; // あれば題の代わりに置く（タブの切り替え）
+    leftIcon?: CompassIconName; // 無ければ同じ幅の空き
+    leftLabel?: string;
+    onLeft?: () => void;
+    menuLabel?: string;
+    onMenu?: () => void; // 無ければ同じ幅の空き
 };
 
 const styles = StyleSheet.create({
@@ -27,12 +28,12 @@ const styles = StyleSheet.create({
     title: {flex: 1, textAlign: 'center'},
 });
 
-export default function EmbedBar({title, leftIcon, leftLabel, onLeft, menuLabel, onMenu}: Props) {
+export default function EmbedBar({title, center, leftIcon, leftLabel, onLeft, menuLabel, onMenu}: Props) {
     const theme = useTheme();
     const insets = useSafeAreaInsets();
     const color = theme.sidebarHeaderTextColor;
 
-    const button = (icon: CompassIconName, label: string, onPress: () => void) => (
+    const button = (icon?: CompassIconName, label?: string, onPress?: () => void) => (icon && onPress ? (
         <TouchableOpacity
             accessibilityRole='button'
             accessibilityLabel={label}
@@ -45,19 +46,21 @@ export default function EmbedBar({title, leftIcon, leftLabel, onLeft, menuLabel,
                 color={color}
             />
         </TouchableOpacity>
-    );
+    ) : <View style={styles.button}/>);
 
     return (
         <View style={{backgroundColor: theme.sidebarBg, paddingTop: insets.top}}>
             <View style={styles.row}>
                 {button(leftIcon, leftLabel, onLeft)}
-                <Text
-                    accessibilityRole='header'
-                    numberOfLines={1}
-                    style={[typography('Heading', 300), styles.title, {color}]}
-                >
-                    {title}
-                </Text>
+                {center ?? (
+                    <Text
+                        accessibilityRole='header'
+                        numberOfLines={1}
+                        style={[typography('Heading', 300), styles.title, {color}]}
+                    >
+                        {title}
+                    </Text>
+                )}
                 {button('dots-horizontal', menuLabel, onMenu)}
             </View>
         </View>

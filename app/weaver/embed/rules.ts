@@ -251,6 +251,13 @@ export const titleForPath = (url: string, baseUrl: string): 'workflow' | 'calend
     return startsWith(CALENDAR_PATH) ? 'calendar' : 'weaver';
 };
 
+// ワークフローの入口の画面そのもの（末尾の / は無視。クエリと # は見ない。§10.4）
+export const isWorkflowEntry = (url: string, baseUrl: string): boolean => {
+    const target = parseUrl(url);
+    const path = target ? pathUnderBase(target, baseUrl) : undefined;
+    return path !== undefined && trimSlashes(path) === WORKFLOW_PATH;
+};
+
 export const evaluateIdentity = ({phase, pageUserId, serverUserId}: {
     phase: EmbedPhase;
     pageUserId?: number;

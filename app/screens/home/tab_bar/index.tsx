@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): added the icon of the WEAVER_WORK tab (app/weaver/embed/work_tab_icon.tsx) and left that tab out where it is not supported (Android).
+
 import React, {useEffect, useMemo, useState} from 'react';
 import {DeviceEventEmitter, View, TouchableOpacity} from 'react-native';
 import Animated, {useAnimatedStyle, withTiming} from 'react-native-reanimated';
@@ -9,6 +11,9 @@ import {SafeAreaView, useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Events, Navigation as NavigationConstants, Screens, View as ViewConstants} from '@constants';
 import {useWindowDimensions} from '@hooks/device';
 import {changeOpacity, makeStyleSheetFromTheme} from '@utils/theme';
+
+import {embedSupported} from '../../../weaver/embed/deps';
+import WorkTabIcon from '../../../weaver/embed/work_tab_icon';
 
 import Account from './account';
 import Home from './home';
@@ -61,12 +66,15 @@ const TabComponents: Record<string, any> = {
     [Screens.MENTIONS]: Mentions,
     [Screens.SAVED_MESSAGES]: SavedMessages,
     [Screens.SEARCH]: Search,
+    [Screens.WEAVER_WORK]: WorkTabIcon,
 };
 
 function TabBar({state, descriptors, navigation, theme}: BottomTabBarProps & {theme: Theme}) {
     const [visible, setVisible] = useState<boolean|undefined>();
     const {width} = useWindowDimensions();
-    const tabs = useMemo(() => state.routes.filter((route) => route.name !== 'index'), [state.routes]);
+
+    // expo-router は宣言していないルートのファイルも並びに足すので、ここでも外す
+    const tabs = useMemo(() => state.routes.filter((route) => route.name !== 'index' && (route.name !== Screens.WEAVER_WORK || embedSupported())), [state.routes]);
     const tabWidth = width / tabs.length;
     const style = getStyleSheet(theme);
     const safeareaInsets = useSafeAreaInsets();

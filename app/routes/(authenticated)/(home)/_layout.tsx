@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-279, 2026-12): added the WEAVER_WORK tab (Workflow and Calendar) between Saved and Account, on iOS only.
+
 import {Tabs} from 'expo-router';
 import React from 'react';
 
@@ -8,6 +10,8 @@ import {Screens} from '@constants';
 import {useTheme} from '@context/theme';
 import TabBar from '@screens/home/tab_bar';
 import {makeStyleSheetFromTheme} from '@utils/theme';
+
+import {embedSupported} from '../../../weaver/embed/deps';
 
 const getStyleSheet = makeStyleSheetFromTheme((theme: Theme) => ({
     card: {
@@ -71,6 +75,17 @@ export default function TabLayout() {
                     freezeOnBlur: true,
                 }}
             />
+            <Tabs.Protected guard={embedSupported()}>
+                <Tabs.Screen
+                    name={Screens.WEAVER_WORK}
+                    options={{
+                        title: 'Weaver',
+                        href: null,
+                        tabBarButtonTestID: 'tab_bar.weaver_work.tab',
+                        freezeOnBlur: false,
+                    }}
+                />
+            </Tabs.Protected>
             <Tabs.Screen
                 name={Screens.ACCOUNT}
                 options={{
