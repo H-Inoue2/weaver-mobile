@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-283 単体テスト UT-02・UT-03a〜h・UT-04（部品 WeaverWebLogin）と、UT-01 の部品側・UT-05 の分岐（上流 sso/index.tsx）。
-// 設計の正: K283_詳細設計書.md §4・§6／K283_テスト設計.md §2。危険領域（認証）のガードだけ。
+// 設計の正: K283_詳細設計書.md §4・§6・§13／K283_テスト設計.md §2。危険領域（認証）のガードだけ。
 // 作り: 消去は purgeForLogin を偽物にして手で解決する。呼ばれた時点で WebView が画面に何個あるかを控える。
 //       時計は embedDeps の差し替え（手で進める）。react-native-webview と今のログインの部品は偽物。
 
@@ -25,7 +25,7 @@ const mockSsoLogin = jest.fn();
 jest.mock('react-native-webview', () => require('./k279_embed_fakes.cjs').webViewModule(), {virtual: true});
 jest.mock('../embed/purge', () => ({
     ...jest.requireActual('../embed/purge'),
-    purgeForLogin: () => mockPurge(),
+    purgeForLogin: (...args: unknown[]) => mockPurge(...args),
 }));
 jest.mock('@screens/sso/sso_authentication', () => ({
     __esModule: true,
@@ -180,6 +180,28 @@ describe('UT-01（部品側）戻りを受ける枠と、判断関数に届く�
     });
 });
 
+describe('UT-01（部品側）最上位の欄が無い時の扱いは OS で分ける（A-1）', () => {
+    // Android の判断関数には isTopFrame の欄が来ないので、send() を使わずに直接呼ぶ
+    it.each([
+        ['k Android・欄なしは最上位として戻りを受ける', 'android', {url: GOOD}, [[TOKEN, CSRF]], 0],
+        ['l Android・枠の中は受けない', 'android', {url: GOOD, isTopFrame: false}, [], 1],
+        ['m iPhone・欄なしは受けない', 'ios', {url: GOOD}, [], 1],
+    ])('%s', async (_name, os, request, calls, left) => {
+        embedDeps.os = () => os as 'ios' | 'android';
+        const {props} = await startLogin();
+        props.doSSOLogin.mockResolvedValue(true);
+        const handler = webviews.current().props.onShouldStartLoadWithRequest;
+        let answer: boolean | undefined;
+        await act(async () => {
+            answer = handler(request);
+            await flush();
+        });
+        expect(answer).toBe(false);
+        expect(props.doSSOLogin.mock.calls).toEqual(calls);
+        expect(webviews.live()).toHaveLength(left);
+    });
+});
+
 describe('UT-02 空にできるまで WebView を作らない（G-2）', () => {
     it('a: 消去が終わる前は WebView なし。0個で終われば1つ', async () => {
         await renderLogin();
@@ -264,6 +286,16 @@ describe('UT-03 成功以外は消す（G-3）', () => {
         const {screen} = await startLogin();
         await webViewEvent(event);
         expectOneExitPurge();
+        expect(purges[1].live).toBe(0);
+        expect(screen.getByTestId(ERROR_RETRY)).toBeTruthy();
+    });
+
+    it('d: Android の処理落ち（onRenderProcessGone）も消して、失敗の表示', async () => {
+        embedDeps.os = () => 'android';
+        const {screen} = await startLogin();
+        await webViewEvent('onRenderProcessGone');
+        expectOneExitPurge();
+        expect(mockPurge.mock.calls).toEqual([[SERVER], [SERVER]]);
         expect(purges[1].live).toBe(0);
         expect(screen.getByTestId(ERROR_RETRY)).toBeTruthy();
     });
@@ -365,14 +397,29 @@ describe('UT-04 戻りの中身（G-4）と、記録に合言葉を残さない�
         expect(await send(GOOD, {times: 2})).toEqual([false, false]);
         expect(props.doSSOLogin).toHaveBeenCalledTimes(1);
     });
+
+    it('g: Android で戻りが読み込みの誤りに来ても受け、遅れて届く判断と合わせて呼ぶのは計1回', async () => {
+        embedDeps.os = () => 'android';
+        const {props} = await startLogin();
+        props.doSSOLogin.mockResolvedValue(true);
+        const {onError, onShouldStartLoadWithRequest} = webviews.current().props;
+        await act(async () => {
+            onError({nativeEvent: {url: GOOD, code: -10, description: 'net::ERR_UNKNOWN_URL_SCHEME', domain: 'x'}});
+            await flush();
+            onShouldStartLoadWithRequest({url: GOOD});
+            await flush();
+        });
+        expect(props.doSSOLogin.mock.calls).toEqual([[TOKEN, CSRF]]);
+        onlyFixedLogs();
+    });
 });
 
 describe('UT-05 上流の画面の分岐と、成否の受け渡し', () => {
-    const renderSso = async () => {
+    const renderSso = async (externalBrowser = 'false') => {
         const SsoScreen = require('@screens/sso').default;
         const screen = renderWithIntlAndTheme(
             <SsoScreen
-                config={{MobileExternalBrowser: 'false', DiagnosticId: 'diag'}}
+                config={{MobileExternalBrowser: externalBrowser, DiagnosticId: 'diag'}}
                 license={{}}
                 launchType='normal'
                 serverDisplayName='Weaver'
@@ -385,16 +432,18 @@ describe('UT-05 上流の画面の分岐と、成否の受け渡し', () => {
         return screen;
     };
 
-    it('b（代表）: Android は今の部品に同じ props が渡り、消去を呼ばない', async () => {
-        // iPhone では WebView の側になることを先に確かめる（分岐が無いままでは通らないようにする）
-        const iphone = await renderSso();
-        expect(mockCurrentLogin).not.toHaveBeenCalled();
-        iphone.unmount();
-        await tick();
-
+    it('b: Android も WebView のログインになる', async () => {
         embedDeps.os = () => 'android';
-        mockPurge.mockClear();
-        const screen = await renderSso();
+        await renderSso();
+        expect(mockCurrentLogin).not.toHaveBeenCalled();
+        expect(mockPurge.mock.calls).toEqual([[SERVER]]);
+        await finishPurge(0);
+        expect(webviews.live()).toHaveLength(1);
+    });
+
+    it('d（今の部品の代表）: 外部ブラウザ指定は今の部品に同じ props が渡り、消去を呼ばない', async () => {
+        embedDeps.os = () => 'android';
+        const screen = await renderSso('true');
         expect(screen.getByTestId('fake-current-login')).toBeTruthy();
         expect(Object.keys(mockCurrentLogin.mock.calls[0][0]).sort()).toEqual(
             ['doSSOCodeExchange', 'doSSOLogin', 'loginError', 'loginUrl', 'serverUrl', 'setLoginError', 'theme'],
