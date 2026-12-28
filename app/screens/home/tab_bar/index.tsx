@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Modified for Weaver (K-279, 2026-12): added the icon of the WEAVER_WORK tab (app/weaver/embed/work_tab_icon.tsx) and left that tab out where it is not supported (Android).
+// Modified for Weaver (K-279, 2026-12): added the icon of the WEAVER_WORK tab (app/weaver/embed/work_tab_icon.tsx) and leaves that tab out where the embed is switched off (embedSupported).
 
 import React, {useEffect, useMemo, useState} from 'react';
 import {DeviceEventEmitter, View, TouchableOpacity} from 'react-native';

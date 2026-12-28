@@ -81,7 +81,7 @@ export const openWeaverLink = (url: string, serverUrl: string, fallback: () => v
     };
 
     try {
-        // Android は今の動きのまま（§9.3.1）。モーダルの上のリンクは、重ね画面が下に積まれて見えない（D-74）
+        // 埋め込みを止めている OS は今の動きのまま。モーダルの上のリンクは、重ね画面が下に積まれて見えない（D-74）
         if (!embedSupported() || NavigationStore.isModalOpen()) {
             browser();
             return;

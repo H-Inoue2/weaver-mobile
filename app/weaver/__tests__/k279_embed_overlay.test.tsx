@@ -620,6 +620,43 @@ describe('UT-50 消し終わるまで作らない・捨てる順（GA-6・D-83�
         expect(view.queryByText(RELOGIN)).toBeNull();
     });
 
+    // Android は全部を数える口が無く、覚えた土台の先だけを数える（§6.3・D-79。K-284）
+    it.each([
+        ['消した後も土台に1件残る', () => {
+            world.cookies.jar.leftoverByUrl = {[`${B2}/`]: ['a']};
+            return () => {
+                world.cookies.jar.leftoverByUrl = {};
+                world.cookies.jar.byUrl = {};
+            };
+        }],
+        ['数えられない（get が例外）', () => {
+            const original = world.cookies.get.getMockImplementation();
+            world.cookies.get.mockImplementation(async () => {
+                throw new Error('get failed');
+            });
+            return () => world.cookies.get.mockImplementation(original);
+        }],
+    ])('Android: %s 時は作らない。直れば［もう一度］で作る', async (_name, arrange) => {
+        world.os = 'android';
+        await setNumber();
+        const restore = arrange();
+        await purgeNow('logout');
+        const view = await renderView();
+
+        expect(webviews.list).toHaveLength(0);
+        expect(view.getByText(RELOGIN)).toBeTruthy();
+
+        restore();
+        await act(async () => {
+            fireEvent.press(view.getByText(RETRY));
+            await flush();
+        });
+        await settle();
+        await advance(1100);
+        expect(webviews.live()).toHaveLength(1);
+        expect(view.queryByText(RELOGIN)).toBeNull();
+    });
+
     it('表示中の消去は、読み込みを止める → WebView を外す → 消す の順', async () => {
         await renderView();
         webviews.events.length = 0;

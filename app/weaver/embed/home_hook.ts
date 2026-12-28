@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-279 R3: 入口を聞く契機（詳細設計 §10.2。connect＝ホームの表示・サーバーの切り替え、foreground＝前面に戻った時）。
-// 例外は外へ出さない。Android では何もしない（§9.3.1）。
+// 例外は外へ出さない。埋め込みを止めている OS では何もしない（embedSupported）。
 
 import {useCallback, useEffect, useRef, useSyncExternalStore} from 'react';
 

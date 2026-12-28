@@ -2,7 +2,7 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-279 R3: 埋め込みが外へ頼る部品の差し替え口（K279_R3R4_詳細設計書 §11.3）。テストはここの欄だけを差し替える。
-// 当面、埋め込みを使うのは iPhone だけ（§9.3.1・D-93）。OS の判定は embedSupported の1か所。
+// 埋め込みは iPhone・Android の両方で使う（K-284。それまでは iPhone だけ＝§9.3.1・D-93）。止めるかの判定は embedSupported の1か所。
 
 import CookieManager from '@preeternal/react-native-cookie-manager';
 import {Platform} from 'react-native';
@@ -70,4 +70,5 @@ export const resetEmbedDeps = () => {
     Object.assign(embedDeps, defaults());
 };
 
-export const embedSupported = () => embedDeps.os() === 'ios';
+// 片方の OS で止めるときは、ここで embedDeps.os() を見る（呼び手は変えなくてよい）
+export const embedSupported = () => true;

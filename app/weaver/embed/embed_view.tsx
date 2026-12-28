@@ -9,6 +9,7 @@ import {nativeApplicationVersion} from 'expo-application';
 import React, {forwardRef, useEffect, useImperativeHandle, useRef, useState, type RefObject} from 'react';
 import {useIntl, type IntlShape} from 'react-intl';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {WebView} from 'react-native-webview';
 
 import {SNACK_BAR_TYPE} from '@constants/snack_bar';
@@ -391,7 +392,8 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             }
             pageUrl = url;
         }
-        if (state.phase === 'shown') {
+        // Android の onLoadStart は、ページ内の移動（history の書き換え）でも来て、完了が来ないことがある（loading は false）
+        if (state.phase === 'shown' && event.nativeEvent.loading !== false) {
             update({loading: true});
         }
     };
@@ -648,29 +650,40 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
         currentUrl: controller.currentUrl,
     }), [controller]);
 
+    const webView = web && (
+        <WebView<object>
+            key={web.key}
+            ref={webRef}
+            source={{uri: web.uri}}
+            originWhitelist={ORIGIN_WHITELIST}
+            onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
+            onOpenWindow={controller.onOpenWindow}
+            setSupportMultipleWindows={true}
+            applicationNameForUserAgent={USER_AGENT}
+            allowsBackForwardNavigationGestures={true}
+            onMessage={(event) => controller.onMessage(web.key, event)}
+            onLoadStart={(event) => controller.onLoadStart(web.key, event)}
+            onLoadEnd={(event) => controller.onLoadEnd(web.key, event)}
+            onNavigationStateChange={(navigation) => controller.onNavigationStateChange(web.key, navigation)}
+            onError={() => controller.onError(web.key)}
+            onContentProcessDidTerminate={() => controller.onProcessGone(web.key)}
+            onRenderProcessGone={() => controller.onProcessGone(web.key)}
+            style={styles.web}
+        />
+    );
+
     return (
         <View style={styles.flex}>
-            {web && (
-                <WebView<object>
-                    key={web.key}
-                    ref={webRef}
-                    source={{uri: web.uri}}
-                    originWhitelist={ORIGIN_WHITELIST}
-                    onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
-                    onOpenWindow={controller.onOpenWindow}
-                    setSupportMultipleWindows={true}
-                    applicationNameForUserAgent={USER_AGENT}
-                    allowsBackForwardNavigationGestures={true}
-                    onMessage={(event) => controller.onMessage(web.key, event)}
-                    onLoadStart={(event) => controller.onLoadStart(web.key, event)}
-                    onLoadEnd={(event) => controller.onLoadEnd(web.key, event)}
-                    onNavigationStateChange={(navigation) => controller.onNavigationStateChange(web.key, navigation)}
-                    onError={() => controller.onError(web.key)}
-                    onContentProcessDidTerminate={() => controller.onProcessGone(web.key)}
-                    onRenderProcessGone={() => controller.onProcessGone(web.key)}
-                    style={styles.web}
-                />
-            )}
+            {/* Android はキーボードで画面が縮まない（edge-to-edge）。ほかの入力の画面と同じ部品で縮める（DG-6） */}
+            {webView && embedDeps.os() === 'android' ? (
+                <KeyboardAvoidingView
+                    behavior='padding'
+                    automaticOffset={true}
+                    style={styles.flex}
+                >
+                    {webView}
+                </KeyboardAvoidingView>
+            ) : webView}
             {phase === 'shown' && loading && <View style={[styles.line, {backgroundColor: theme.buttonBg}]}/>}
             {phase === 'checking' && (
                 <View style={[styles.cover, {backgroundColor: theme.centerChannelBg}]}>
