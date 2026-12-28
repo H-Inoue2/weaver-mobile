@@ -153,9 +153,9 @@ export const purgeAll = (reason: PurgeReason): Promise<PurgeResult> => {
 
 // アプリの WebView のログイン（K-283）の前後の消去。走っている消去に相乗りせず、終わりを待って自分の分を走らせる
 export const purgeForLogin = async (): Promise<PurgeResult> => {
-    while (running) {
-        // eslint-disable-next-line no-await-in-loop
+    if (running) {
         await running.catch(() => undefined);
+        return purgeForLogin(); // 待つ間に始まった消去があれば、それも待つ
     }
     return purgeAll('login'); // 上の確かめとの間に await を置かない
 };
