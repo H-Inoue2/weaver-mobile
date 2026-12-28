@@ -415,16 +415,16 @@ describe('UT-04 戻りの中身（G-4）と、記録に合言葉を残さない�
 });
 
 describe('UT-05 上流の画面の分岐と、成否の受け渡し', () => {
-    const renderSso = async (externalBrowser = 'false') => {
+    const renderSso = async (ssoType: string = Sso.GITLAB) => {
         const SsoScreen = require('@screens/sso').default;
         const screen = renderWithIntlAndTheme(
             <SsoScreen
-                config={{MobileExternalBrowser: externalBrowser, DiagnosticId: 'diag'}}
+                config={{MobileExternalBrowser: 'false', DiagnosticId: 'diag'}}
                 license={{}}
                 launchType='normal'
                 serverDisplayName='Weaver'
                 serverUrl={SERVER}
-                ssoType={Sso.GITLAB}
+                ssoType={ssoType}
                 theme={Preferences.THEMES.denim}
             />,
         );
@@ -441,9 +441,9 @@ describe('UT-05 上流の画面の分岐と、成否の受け渡し', () => {
         expect(webviews.live()).toHaveLength(1);
     });
 
-    it('d（今の部品の代表）: 外部ブラウザ指定は今の部品に同じ props が渡り、消去を呼ばない', async () => {
+    it('c（今の部品の代表）: GitLab 以外の枠は今の部品に同じ props が渡り、消去を呼ばない', async () => {
         embedDeps.os = () => 'android';
-        const screen = await renderSso('true');
+        const screen = await renderSso(Sso.GOOGLE);
         expect(screen.getByTestId('fake-current-login')).toBeTruthy();
         expect(Object.keys(mockCurrentLogin.mock.calls[0][0]).sort()).toEqual(
             ['doSSOCodeExchange', 'doSSOLogin', 'loginError', 'loginUrl', 'serverUrl', 'setLoginError', 'theme'],
