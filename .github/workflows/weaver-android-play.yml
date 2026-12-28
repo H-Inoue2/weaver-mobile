@@ -1,0 +1,76 @@
+name: Weaver Android Play
+
+# K-281: manual upload of the submission AAB to the Google Play internal testing track.
+# It takes the artifact of a finished "Weaver Android AAB" run; it does not build or sign anything.
+# Production and the submission for review stay in Play Console.
+# Google sign-in uses Workload Identity Federation: there is no key file and no secret. The condition on the
+# Google side names this file and main, so renaming this workflow requires changing that condition too.
+
+on:
+  workflow_dispatch:
+    inputs:
+      aab_run_id:
+        description: 'Run ID (end of the run URL) of the Weaver Android AAB submission build. Empty: check only, changes nothing'
+        type: string
+        default: ''
+      release_notes_ja:
+        description: 'Release notes, ja-JP (required for upload, up to 500 characters)'
+        type: string
+        default: ''
+      release_notes_en:
+        description: 'Release notes, en-US (optional, up to 500 characters)'
+        type: string
+        default: ''
+
+permissions: {}
+
+# Play allows one open edit per account, so runs wait for each other.
+concurrency:
+  group: weaver-android-play
+  cancel-in-progress: false
+
+jobs:
+  play:
+    name: ${{ inputs.aab_run_id == '' && 'Check access (changes nothing)' || 'Upload to internal testing' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - name: Checkout (sparse)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            /.github
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Verify the AAB run
+        id: resolve
+        if: inputs.aab_run_id != ''
+        env:
+          AAB_RUN_ID: ${{ inputs.aab_run_id }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/weaver_android_play.sh resolve
+
+      - name: Download the submission AAB
+        if: inputs.aab_run_id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ steps.resolve.outputs.artifact }}
+          run-id: ${{ inputs.aab_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/in
+
+      - name: Google Play (check or upload)
+        env:
+          PLAY_MODE: ${{ inputs.aab_run_id == '' && 'check' || 'upload' }}
+          PLAY_WIF_PROVIDER: ${{ vars.PLAY_WIF_PROVIDER }}
+          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          AAB_RUN_ID: ${{ inputs.aab_run_id }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          RELEASE_NOTES_JA: ${{ inputs.release_notes_ja }}
+          RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
+        run: bash .github/scripts/weaver_android_play.sh "$PLAY_MODE"

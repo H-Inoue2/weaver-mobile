@@ -51,6 +51,25 @@ GitHub Actions の **Weaver Android AAB**（`.github/workflows/weaver-android-aa
 - 失敗したら**全ジョブを再実行**（Re-run all jobs）する。失敗したジョブだけの再実行は、成果物の名前（`run_attempt` を含む）が合わず失敗する（設計どおり）。
 - 上流の更新を取り込むときは、下の「変更したファイル一覧」の Android の行（`build.gradle`・`AndroidManifest.xml`・`network_security_config.xml`・`strings.xml`・`google-services.json`）を見直す。
 
+### Google Play への投入（内部テストまで）
+
+提出用の AAB は、GitHub Actions の **Weaver Android Play**（`.github/workflows/weaver-android-play.yml`。K-281）を `main` で手動起動して、Play の**内部テスト**に入れる。CI がするのはここまでで、製品版への追加と審査への送信は Play Console で内容を確かめてから行う。`Weaver Android AAB` の入力 `upload_to_play` は予約のまま使わない（指定すると失敗する）。
+
+| 入力 | 中身 |
+|---|---|
+| `aab_run_id` | `for_submission` で作った `Weaver Android AAB` の実行の番号（実行の URL の末尾の数字。一覧の `#番号` ではない）。**空なら確認モード**（認証・権限・トラック名を確かめるだけで、何も変えない） |
+| `release_notes_ja` | 更新内容（日本語）。投入のときは必須・500文字まで |
+| `release_notes_en` | 更新内容（英語）。任意・500文字まで |
+
+- **起動する前に**、Play Console の「公開の概要」で、審査へ送っていない変更と審査中の変更が0件であることを確かめる（投入の確定が、ほかの変更も一緒に送るおそれがある）。
+- 投入できるのは、`main` で成功した提出用ビルドの、最新の試行の成果物だけ（保存は14日）。
+- 失敗したら、原因を直して**このワークフローを再実行**する（ビルドのやり直しは要らない）。同じ versionCode が Play にあると拒否される。確定の後で応答を受け取れないと失敗と表示されるので、Play Console の内部テストで版を確かめる。直らないときは、成果物を落として手で入れる。
+- Google 側の設定で要る値は、GitHub の Variables の `PLAY_WIF_PROVIDER`（Workload Identity のプロバイダのリソース名）と `PLAY_SERVICE_ACCOUNT`（サービスアカウントのメール）の2つだけ。鍵のファイルと Secrets は使わない。
+- ワークフローのファイル名を変えるときは、Google 側の属性条件（このファイル名と `main` を指定している）も直す。
+- 投入専用の Google Cloud プロジェクトには、このサービスアカウントと Workload Identity のプール以外を足さない（別の主体・鍵・メンバーを足すと、借りられる経路ができる）。
+- Play の権限は内部テストだけに絞れず、公開テスト・クローズドテストにも届く。これらのテストは開始しないままにする。内部テスト以外のテスト版にリリースがあると、実行の Summary に警告が出る。
+- 権限を止めるときは、Play Console の「ユーザーと権限」でサービスアカウントを外す。
+
 ## カスタマイズ予定（Phase 5）
 
 | 項目 | 変更先 | 設定場所 |
