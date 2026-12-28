@@ -26,7 +26,7 @@ const PLAY_WORKFLOW = '.github/workflows/weaver-android-play.yml';
 const FAKE_CURL = path.join(__dirname, 'android_play_fake_curl.cjs');
 
 const PKG = 'com.metarchitect.Weaver';
-const TRACK = 'qa'; // 内部テストの公式のトラック名（§4.3 の5。Q-01: V1 の一覧が違えば、設計・実装とあわせて直す）
+const TRACK = 'internal'; // 内部テストのトラック名（§4.3 の5。Q-01: 実物の一覧は production, beta, alpha, internal）
 const PROVIDER = 'projects/000000000000/locations/global/workloadIdentityPools/test-pool/providers/test-provider';
 const SA = 'publisher@test-project.iam.gserviceaccount.com';
 const ID_TOKEN_URL = 'https://token.actions.test/id?api-version=2.0';

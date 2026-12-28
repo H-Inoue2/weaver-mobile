@@ -19,7 +19,7 @@ set +x
 set -euo pipefail
 umask 077
 
-readonly TRACK='qa' # internal testing
+readonly TRACK='internal' # internal testing
 readonly AAB_WORKFLOW='.github/workflows/weaver-android-aab.yml'
 readonly PLAY_APP='androidpublisher/v3/applications/com.metarchitect.Weaver'
 readonly PLAY_API="https://androidpublisher.googleapis.com/$PLAY_APP"
