@@ -150,7 +150,7 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 | `app/screens/home/tab_bar/index.tsx` | 上のタブの絵と件数の札（`app/weaver/embed/work_tab_icon.tsx`）を対応表に足し、埋め込みを止めている OS（`embedSupported`。現在は無し）ではそのタブを並びから外す（K-279・K-284） |
 | `app/screens/home/tab_bar/home.tsx` | ホームタブの数字とアプリのアイコンの合計を、自社の購読（`app/weaver/unread_badge_subscription.ts`）の値に替える。通常のチャンネルの未読も数える（一度も開いていないチャンネルは足さない＝K-172/R3）。サーバー一覧のボタンが使う共有の購読は変えない（K-172） |
 | `ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift` | アプリが起動していない間に届いた通知・既読で通知を消したときのアイコンの数字の集計（`getChannelMentions` の SQL）を、通常のチャンネルの未読も数える規則（`app/weaver/unread_badge.ts` と同じ。一度も開いていないチャンネルは足さない＝K-172/R3）に替える。SUM の型は Int64・Double の両方を受ける（K-172） |
-| `app/screens/sso/index.tsx` | iPhone の GitLab 互換ログインを、アプリの WebView で行う部品（`app/weaver/login/web_login.tsx`）に分ける分岐を1つ足し、ログインの2つの関数が成否を返すようにした。Android・ほかのログイン方式は従来どおり（K-283） |
+| `app/screens/sso/index.tsx` | iPhone・Android の GitLab 互換ログインを、アプリの WebView で行う部品（`app/weaver/login/web_login.tsx`）に分ける分岐を1つ足し、ログインの2つの関数が成否を返すようにした。ほかのログイン方式は従来どおり（K-283） |
 
 `.gitattributes` には、Android のワークフロー・データファイルを LF に固定する行も追加した（K-79）。
 

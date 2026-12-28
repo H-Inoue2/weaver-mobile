@@ -1,7 +1,7 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
-// Modified for Weaver (K-283, 2026-12): on iPhone, the GitLab login runs in the app's WebView so the embedded Weaver screen keeps the login (app/weaver/login/).
+// Modified for Weaver (K-283, 2026-12): on iPhone and Android, the GitLab login runs in the app's WebView so the embedded Weaver screen keeps the login (app/weaver/login/).
 
 import React, {useCallback, useState} from 'react';
 import {useIntl} from 'react-intl';
@@ -20,7 +20,6 @@ import {getFullErrorMessage, isErrorWithUrl} from '@utils/errors';
 import {isMinimumLicenseTier} from '@utils/helpers';
 import {getIntuneErrorMessage} from '@utils/intune_errors';
 
-import {embedDeps} from '../../weaver/embed/deps';
 import {shouldUseWebLogin} from '../../weaver/login/rules';
 import WeaverWebLogin from '../../weaver/login/web_login';
 
@@ -199,7 +198,7 @@ const SSO = ({
                 {...props}
             />
         );
-    } else if (shouldUseWebLogin({os: embedDeps.os(), ssoType, externalBrowser: config.MobileExternalBrowser, nativeEntra: shouldUseNativeEntra, serverUrl})) {
+    } else if (shouldUseWebLogin({ssoType, externalBrowser: config.MobileExternalBrowser, nativeEntra: shouldUseNativeEntra, serverUrl})) {
         authentication = (
             <WeaverWebLogin
                 {...props}

@@ -1,7 +1,7 @@
 // Copyright (c) 2026-present H.I. MET Architect (Weaver). See LICENSE.txt for license information.
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
-// K-283: iPhone の GitLab 互換ログインを、埋め込みと同じ置き場の WebView で行う（詳細設計 §4〜§7。危険領域＝認証）。
+// K-283: iPhone・Android の GitLab 互換ログインを、埋め込みと同じ置き場の WebView で行う（詳細設計 §4〜§7・§13。危険領域＝認証）。
 // 守り: 空にできるまで WebView を作らない・成功以外で抜けたら消す・戻りは1回だけ受ける・合言葉とURLを記録しない。
 // 状態と出来事の扱いは createController が持つ（部品の出来事は続けて来るので、React の描画を待たずに判定する）。
 
@@ -10,11 +10,13 @@ import qs from 'querystringify';
 import React, {useEffect, useRef, useState, type RefObject} from 'react';
 import {useIntl} from 'react-intl';
 import {Text, TouchableOpacity, View} from 'react-native';
+import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {WebView} from 'react-native-webview';
 import urlParse from 'url-parse';
 
 import Sso from '@constants/sso';
+import ViewConstants from '@constants/view';
 import {useDefaultHeaderHeight} from '@hooks/header';
 import AuthError from '@screens/sso/components/auth_error';
 import AuthRedirect from '@screens/sso/components/auth_redirect';
@@ -124,7 +126,7 @@ function createController(latest: RefObject<Props>, webRef: RefObject<WebView<ob
     const exitPurge = () => {
         if (!exitPurged) {
             exitPurged = true;
-            purgeForLogin().catch(() => undefined);
+            purgeForLogin(props().serverUrl).catch(() => undefined);
         }
     };
 
@@ -173,7 +175,7 @@ function createController(latest: RefObject<Props>, webRef: RefObject<WebView<ob
             }
         };
         timer = embedDeps.setTimeout(expire, PURGE_LIMIT_MS);
-        purgeForLogin().then(({ok}) => onPurged(ok), () => onPurged(false));
+        purgeForLogin(props().serverUrl).then(({ok}) => onPurged(ok), () => onPurged(false));
     };
 
     // 合言葉は、ここの局所の値からログインの関数へ渡すだけ（状態にも記録にも入れない）
@@ -217,16 +219,24 @@ function createController(latest: RefObject<Props>, webRef: RefObject<WebView<ob
         signIn(mine, callback);
     };
 
-    // 部品への答えは同期で返す。戻りは最初の1回だけ受けて、処理は答えを返した後
+    // 戻りは最初の1回だけ受ける。処理は、部品の出来事から抜けた後
+    const acceptCallback = (key: number, url: string) => {
+        liveKey = undefined;
+        Promise.resolve().then(() => finish(key, url));
+    };
+
+    // 部品への答えは同期で返す
     const onShouldStartLoad = (key: number, request: ShouldStartLoadRequest) => {
         if (key !== liveKey) {
             return false;
         }
-        const {url, isTopFrame} = request;
+        const {url} = request;
+
+        // Android は isTopFrame が来ない（最上位を聞いて来る）。iPhone は必ず付くので、無ければ最上位でない
+        const isTopFrame = embedDeps.os() === 'android' ? request.isTopFrame !== false : request.isTopFrame;
         const kind = classifyLoginNavigation(url, {isTopFrame, redirectUrl: REDIRECT_URL});
         if (kind === 'callback') {
-            liveKey = undefined;
-            Promise.resolve().then(() => finish(key, url));
+            acceptCallback(key, url);
         }
         return kind === 'pass';
     };
@@ -243,6 +253,15 @@ function createController(latest: RefObject<Props>, webRef: RefObject<WebView<ob
         if (key === liveKey && state.phase === 'web') {
             stopLoading();
             fail('login');
+        }
+    };
+
+    // Android は判断の答えが間に合わないと読み込みを始めるので、戻りが読み込みの誤りに来る。失敗した URL は最上位のもの
+    const onLoadError = (key: number, url: string) => {
+        if (key === liveKey && classifyLoginNavigation(url, {isTopFrame: true, redirectUrl: REDIRECT_URL}) === 'callback') {
+            acceptCallback(key, url);
+        } else {
+            onBroken(key);
         }
     };
 
@@ -308,6 +327,7 @@ function createController(latest: RefObject<Props>, webRef: RefObject<WebView<ob
         toBrowser,
         onShouldStartLoad,
         onProgress,
+        onLoadError,
         onBroken,
     };
 }
@@ -419,8 +439,29 @@ const WeaverWebLogin = (componentProps: Props) => {
             defaultMessage: 'Your login attempt failed. Please try again.',
         });
 
-    // ヘッダーは画面に重なる。出る条件は上流の useNavigationHeader と同じ。上の安全域は親が持つ
-    const paddingTop = router.canGoBack() ? headerHeight - insets.top : 0;
+    // ヘッダーは画面に重なる。出る条件は上流の useNavigationHeader と同じ。上の安全域は親が持つ。
+    // Android の見出しはタブレットでも同じ高さ（小さい値を使うと、帯が見出しの下に入って押せなくなる）
+    const isAndroid = embedDeps.os() === 'android';
+    const headerSpace = isAndroid ? ViewConstants.DEFAULT_HEADER_HEIGHT : headerHeight - insets.top;
+    const paddingTop = router.canGoBack() ? headerSpace : 0;
+
+    const webView = web && (
+        <WebView<object>
+            key={web.key}
+            ref={webRef}
+            source={{uri: web.uri}}
+            originWhitelist={ORIGIN_WHITELIST}
+            onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
+            applicationNameForUserAgent={USER_AGENT}
+            onLoadStart={(event) => controller.onProgress(web.key, event.nativeEvent.url, true)}
+            onLoadEnd={(event) => controller.onProgress(web.key, event.nativeEvent.url, false)}
+            onNavigationStateChange={(navigation) => controller.onProgress(web.key, navigation.url)}
+            onError={(event) => controller.onLoadError(web.key, event.nativeEvent.url)}
+            onContentProcessDidTerminate={() => controller.onBroken(web.key)}
+            onRenderProcessGone={() => controller.onBroken(web.key)}
+            style={styles.web}
+        />
+    );
 
     return (
         <View style={[styles.container, {paddingTop}]}>
@@ -440,22 +481,18 @@ const WeaverWebLogin = (componentProps: Props) => {
                     <Text style={styles.buttonText}>{t('weaver.login.browser')}</Text>
                 </TouchableOpacity>
             </View>
-            {web ? (
+            {webView ? (
                 <View style={styles.flex}>
-                    <WebView<object>
-                        key={web.key}
-                        ref={webRef}
-                        source={{uri: web.uri}}
-                        originWhitelist={ORIGIN_WHITELIST}
-                        onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
-                        applicationNameForUserAgent={USER_AGENT}
-                        onLoadStart={(event) => controller.onProgress(web.key, event.nativeEvent.url, true)}
-                        onLoadEnd={(event) => controller.onProgress(web.key, event.nativeEvent.url, false)}
-                        onNavigationStateChange={(navigation) => controller.onProgress(web.key, navigation.url)}
-                        onError={() => controller.onBroken(web.key)}
-                        onContentProcessDidTerminate={() => controller.onBroken(web.key)}
-                        style={styles.web}
-                    />
+                    {/* Android はキーボードで画面が縮まない（edge-to-edge）。埋め込みと同じ部品で縮める */}
+                    {isAndroid ? (
+                        <KeyboardAvoidingView
+                            behavior='padding'
+                            automaticOffset={true}
+                            style={styles.flex}
+                        >
+                            {webView}
+                        </KeyboardAvoidingView>
+                    ) : webView}
                     {loading && <View style={styles.line}/>}
                 </View>
             ) : (

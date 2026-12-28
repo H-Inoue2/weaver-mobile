@@ -57,16 +57,16 @@ const readMark = (): Promise<void> => {
 
 const withOneSlash = (url: string) => `${url.replace(/\/+$/, '')}/`;
 
+// URL 1つ分の確かめる先: 「URL/」と「origin/」
+const targetsOf = (base: string): string[] => {
+    const origin = base.match(/^https:\/\/[^/]+/)?.[0];
+    return origin ? [withOneSlash(base), withOneSlash(origin)] : [withOneSlash(base)];
+};
+
 // 確かめる先: 覚えた全サーバーの「土台/」と「origin/」、印に書いてあった先の和（§6.3）
 export const checkTargets = (): string[] => {
     const targets: string[] = [];
-    getRememberedBases().forEach((base) => {
-        targets.push(withOneSlash(base));
-        const origin = base.match(/^https:\/\/[^/]+/)?.[0];
-        if (origin) {
-            targets.push(withOneSlash(origin));
-        }
-    });
+    getRememberedBases().forEach((base) => targets.push(...targetsOf(base)));
     storedOrigins.forEach((origin) => targets.push(withOneSlash(origin)));
     return [...new Set(targets)];
 };
@@ -95,7 +95,8 @@ const dropWithLimit = (entry: EmbedEntry) => new Promise<void>((resolve) => {
     entry.drop().then(done, done);
 });
 
-const doPurge = async (reason: PurgeReason): Promise<PurgeResult> => {
+// countOnly は、この回の数えにだけ足す先（印には書かない）
+const doPurge = async (reason: PurgeReason, countOnly: string[]): Promise<PurgeResult> => {
     // ① 確かめる先を作り、印を書く（書けなくても消すのは止めない）
     await readMark();
     await loadRemembered();
@@ -112,16 +113,17 @@ const doPurge = async (reason: PurgeReason): Promise<PurgeResult> => {
     await Promise.all([...embeds].map(dropWithLimit));
 
     // ③④ 消して、数えて確かめる。消す前の数は、確かめが「ある」を数えられることを毎回示すためのもの
+    const countTargets = [...new Set([...targets, ...countOnly])];
     let before = -1;
     try {
-        before = await countEmbedCookies(targets);
+        before = await countEmbedCookies(countTargets);
     } catch {
         // 数えられない（-1）。消すのは続ける
     }
     let after = -1;
     try {
         await embedDeps.cookies.clearAll(embedDeps.os() === 'ios' ? true : undefined);
-        after = await countEmbedCookies(targets);
+        after = await countEmbedCookies(countTargets);
     } catch {
         // 失敗（-1）。印は残る
     }
@@ -142,22 +144,23 @@ const doPurge = async (reason: PurgeReason): Promise<PurgeResult> => {
 };
 
 // 同時に1つだけ。走っている間の呼び出しは同じ結果を待つ
-export const purgeAll = (reason: PurgeReason): Promise<PurgeResult> => {
+export const purgeAll = (reason: PurgeReason, countOnly: string[] = []): Promise<PurgeResult> => {
     if (!running) {
-        running = doPurge(reason).finally(() => {
+        running = doPurge(reason, countOnly).finally(() => {
             running = undefined;
         });
     }
     return running;
 };
 
-// アプリの WebView のログイン（K-283）の前後の消去。走っている消去に相乗りせず、終わりを待って自分の分を走らせる
-export const purgeForLogin = async (): Promise<PurgeResult> => {
+// アプリの WebView のログイン（K-283）の前後の消去。走っている消去に相乗りせず、終わりを待って自分の分を走らせる。
+// Android は確かめる先が0個だと数えられないので、このサーバーの URL を数えに足す（入れ直した直後は覚えた土台が無い）
+export const purgeForLogin = async (serverUrl: string): Promise<PurgeResult> => {
     if (running) {
         await running.catch(() => undefined);
-        return purgeForLogin(); // 待つ間に始まった消去があれば、それも待つ
+        return purgeForLogin(serverUrl); // 待つ間に始まった消去があれば、それも待つ
     }
-    return purgeAll('login'); // 上の確かめとの間に await を置かない
+    return purgeAll('login', targetsOf(serverUrl)); // 上の確かめとの間に await を置かない
 };
 
 // 埋め込みを作る前の確かめ。true は「印なし」か「消し直して通った」

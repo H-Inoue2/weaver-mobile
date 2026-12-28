@@ -8,8 +8,6 @@ import {URL} from 'react-native-url-polyfill';
 import Sso from '@constants/sso';
 import {sanitizeUrl} from '@utils/url';
 
-import type {OS} from '../embed/rules';
-
 export type LoginNavigation = 'callback' | 'pass' | 'block';
 
 export type LoginCallback =
@@ -39,15 +37,13 @@ const parseUrl = (text: string): ParsedUrl | undefined => {
 // 使っている URL の部品はホストを小文字にしないことがある。英大文字だけを直す
 const lowerAscii = (text: string) => text.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
-// どのログインを WebView で行うか。全部を満たす時だけ（§3.1）。OS は embedSupported() ではなく os() で見る（差-1）
+// どのログインを WebView で行うか。全部を満たす時だけ（§3.1）。iPhone と Android で同じで、埋め込みの切り替えは見ない（§13.1）
 export const shouldUseWebLogin = (input: {
-    os: OS;
     ssoType: string;
     externalBrowser: string | undefined;
     nativeEntra: boolean;
     serverUrl: string;
 }): boolean => (
-    input.os === 'ios' &&
     input.ssoType === Sso.GITLAB &&
     input.externalBrowser !== 'true' &&
     input.nativeEntra === false &&
