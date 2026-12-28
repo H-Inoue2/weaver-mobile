@@ -10,9 +10,9 @@ import React from 'react';
 
 import {Sso} from '@constants';
 import Preferences from '@constants/preferences';
-import {logDebug, logError, logInfo, logWarning} from '@utils/log';
-import {isBetaApp} from '@utils/general';
 import {act, fireEvent, renderWithIntlAndTheme} from '@test/intl-test-helper';
+import {isBetaApp} from '@utils/general';
+import {logDebug, logError, logInfo, logWarning} from '@utils/log';
 
 import {embedDeps, resetEmbedDeps} from '../embed/deps';
 
@@ -73,6 +73,12 @@ let clock: ReturnType<typeof makeClock>;
 
 const loggers = [logInfo, logWarning, logDebug, logError] as jest.Mock[];
 const logs = (): string[] => loggers.flatMap((f) => f.mock.calls.map((args) => args.map(String).join(' ')));
+
+// 冷えたキャッシュでは最初の読み込み（変換）だけで 5000ms を超えるので、テストの前に済ませる
+beforeAll(() => {
+    require('../login/web_login');
+    require('@screens/sso');
+}, 60000);
 
 beforeEach(() => {
     webviews.reset();
@@ -363,9 +369,9 @@ describe('UT-04 戻りの中身（G-4）と、記録に合言葉を残さない�
 
 describe('UT-05 上流の画面の分岐と、成否の受け渡し', () => {
     const renderSso = async () => {
-        const SSO = require('@screens/sso').default;
+        const SsoScreen = require('@screens/sso').default;
         const screen = renderWithIntlAndTheme(
-            <SSO
+            <SsoScreen
                 config={{MobileExternalBrowser: 'false', DiagnosticId: 'diag'}}
                 license={{}}
                 launchType='normal'
