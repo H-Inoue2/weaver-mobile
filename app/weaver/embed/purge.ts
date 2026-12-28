@@ -13,7 +13,7 @@ import {DROP_LIMIT_MS, PURGE_LIMIT_MS} from './rules';
 
 export const PURGE_KEY = 'weaver_embed_purge';
 
-export type PurgeReason = 'logout' | 'mismatch' | 'retry' | 'startup';
+export type PurgeReason = 'logout' | 'mismatch' | 'retry' | 'startup' | 'login';
 export type PurgeResult = {ok: boolean; before: number; after: number};
 
 type EmbedEntry = {drop: () => Promise<void>};
@@ -149,6 +149,15 @@ export const purgeAll = (reason: PurgeReason): Promise<PurgeResult> => {
         });
     }
     return running;
+};
+
+// アプリの WebView のログイン（K-283）の前後の消去。走っている消去に相乗りせず、終わりを待って自分の分を走らせる
+export const purgeForLogin = async (): Promise<PurgeResult> => {
+    while (running) {
+        // eslint-disable-next-line no-await-in-loop
+        await running.catch(() => undefined);
+    }
+    return purgeAll('login'); // 上の確かめとの間に await を置かない
 };
 
 // 埋め込みを作る前の確かめ。true は「印なし」か「消し直して通った」

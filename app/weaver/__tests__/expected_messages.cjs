@@ -85,6 +85,7 @@ const KEYS = [
     'weaver.embed.unavailable',
     'weaver.embed.tab.label',
     'weaver.embed.tab.badge',
+    'weaver.login.browser',
 ];
 
 const JA = {
@@ -186,6 +187,7 @@ const JA = {
     'weaver.embed.unavailable': 'このサーバーでは、ワークフローとカレンダーをアプリの中で開けません。',
     'weaver.embed.tab.label': 'ワークフローとカレンダー',
     'weaver.embed.tab.badge': 'あなたの番 {n} 件',
+    'weaver.login.browser': 'ブラウザでログイン',
     'weaver.notification_notice.body_no_docs': '通知が届きませんか？まず、すべての端末にテスト通知を送って、正常に届くか確認してください。解決しない場合は、管理者にお問い合わせください。',
 };
 
@@ -282,6 +284,7 @@ const EN = {
     'weaver.embed.unavailable': 'Workflow and Calendar can\'t be opened in the app on this server.',
     'weaver.embed.tab.label': 'Workflow and Calendar',
     'weaver.embed.tab.badge': '{n} for you',
+    'weaver.login.browser': 'Log in with browser',
     'weaver.notification_notice.body_no_docs': 'Not receiving notifications? Start by sending a test notification to all your devices to check if they’re working as expected. If issues persist, please contact your administrator.',
 };
 

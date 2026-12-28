@@ -1,6 +1,8 @@
 // Copyright (c) 2015-present Mattermost, Inc. All Rights Reserved.
 // See LICENSE.txt for license information.
 
+// Modified for Weaver (K-283, 2026-12): on iPhone, the GitLab login runs in the app's WebView so the embedded Weaver screen keeps the login (app/weaver/login/).
+
 import React, {useCallback, useState} from 'react';
 import {useIntl} from 'react-intl';
 import {Platform, StyleSheet, View} from 'react-native';
@@ -17,6 +19,10 @@ import {navigateBack, navigateToScreen} from '@screens/navigation';
 import {getFullErrorMessage, isErrorWithUrl} from '@utils/errors';
 import {isMinimumLicenseTier} from '@utils/helpers';
 import {getIntuneErrorMessage} from '@utils/intune_errors';
+
+import {embedDeps} from '../../weaver/embed/deps';
+import {shouldUseWebLogin} from '../../weaver/login/rules';
+import WeaverWebLogin from '../../weaver/login/web_login';
 
 import SSOAuthentication from './sso_authentication';
 import SSOAuthenticationWithExternalBrowser from './sso_authentication_with_external_browser';
@@ -137,18 +143,20 @@ const SSO = ({
         const result: LoginActionResponse = await ssoLogin(serverUrl, serverDisplayName, config.DiagnosticId!, bearerToken, csrfToken, serverPreauthSecret);
         if (result?.error && result.failed) {
             onLoadEndError(result.error);
-            return;
+            return false;
         }
         goToHome(result.error);
+        return true;
     }, [config.DiagnosticId, goToHome, onLoadEndError, serverDisplayName, serverPreauthSecret, serverUrl]);
 
     const doSSOCodeExchange = useCallback(async (loginCode: string, samlChallenge: {codeVerifier: string; state: string}) => {
         const result: LoginActionResponse = await ssoLoginWithCodeExchange(serverUrl, serverDisplayName, config.DiagnosticId!, loginCode, samlChallenge, serverPreauthSecret);
         if (result?.error && result.failed) {
             onLoadEndError(result.error);
-            return;
+            return false;
         }
         goToHome(result.error);
+        return true;
     }, [config.DiagnosticId, goToHome, onLoadEndError, serverDisplayName, serverPreauthSecret, serverUrl]);
 
     const animatedStyles = useScreenTransitionAnimation(!isModal);
@@ -188,6 +196,12 @@ const SSO = ({
     } else if (config.MobileExternalBrowser === 'true') {
         authentication = (
             <SSOAuthenticationWithExternalBrowser
+                {...props}
+            />
+        );
+    } else if (shouldUseWebLogin({os: embedDeps.os(), ssoType, externalBrowser: config.MobileExternalBrowser, nativeEntra: shouldUseNativeEntra, serverUrl})) {
+        authentication = (
+            <WeaverWebLogin
                 {...props}
             />
         );

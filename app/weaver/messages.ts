@@ -87,6 +87,7 @@ export const WEAVER_MESSAGES = {
         'weaver.embed.unavailable': 'Workflow and Calendar can\'t be opened in the app on this server.',
         'weaver.embed.tab.label': 'Workflow and Calendar',
         'weaver.embed.tab.badge': '{n} for you',
+        'weaver.login.browser': 'Log in with browser',
     },
     ja: {
         'weaver.sso_login': 'Weaverでログイン',
@@ -167,6 +168,7 @@ export const WEAVER_MESSAGES = {
         'weaver.embed.unavailable': 'このサーバーでは、ワークフローとカレンダーをアプリの中で開けません。',
         'weaver.embed.tab.label': 'ワークフローとカレンダー',
         'weaver.embed.tab.badge': 'あなたの番 {n} 件',
+        'weaver.login.browser': 'ブラウザでログイン',
     },
 };
 

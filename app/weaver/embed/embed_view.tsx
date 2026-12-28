@@ -84,8 +84,8 @@ type Snapshot = {
 };
 
 const INITIAL: Snapshot = {phase: 'checking', loading: false, drops: 0};
-const ORIGIN_WHITELIST = ['*'];
-const USER_AGENT = `WeaverMobile/${nativeApplicationVersion ?? '0'}`;
+export const ORIGIN_WHITELIST = ['*'];
+export const USER_AGENT = `WeaverMobile/${nativeApplicationVersion ?? '0'}`;
 const SLOW_MS = 1000;
 const RETRY_GUARD_MS = 1000;
 

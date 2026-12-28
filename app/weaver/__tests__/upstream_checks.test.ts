@@ -51,7 +51,7 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
         expect(hits).toEqual([]);
     });
 
-    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど38ファイル', () => {
+    it('UT-145 K6: app/weaver の外で import 指定子に /weaver/ を含む非テストファイルが、ちょうど39ファイル', () => {
         const EXPECTED = [
             'app/screens/settings/about/about.tsx',
             'app/screens/settings/settings.tsx',
@@ -101,6 +101,9 @@ describe('K3・K4・K6・K7 と外部送信の回帰', () => {
             'app/screens/home/tab_bar/index.tsx',
             'app/routes/(authenticated)/(home)/weaver_work.tsx',
             'app/routes/(authenticated)/(home)/_layout.tsx',
+
+            // K-283（アプリの WebView で行うログイン）: ログイン画面の分岐1か所
+            'app/screens/sso/index.tsx',
         ].sort();
         const specRe = /(?:from\s+|import\s+|require\(\s*)['"]([^'"]+)['"]/g;
         const hits = sourceFiles(['app']).filter((f) => {
