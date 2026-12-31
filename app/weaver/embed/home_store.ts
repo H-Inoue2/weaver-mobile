@@ -19,6 +19,7 @@ export type HomeState = {
     total?: string;
     workflow: boolean;
     calendar: boolean;
+    counseling: boolean; // K-288: 分からないうちは false
     requesting: boolean;
     seq: number;
     appliedSeq: number;
@@ -56,6 +57,7 @@ const entryOf = (serverUrl: string): Entry => {
             phase: 'unknown',
             workflow: true,
             calendar: true,
+            counseling: false,
             requesting: false,
             seq: 0,
             appliedSeq: 0,
@@ -79,6 +81,7 @@ export const getHomeState = (serverUrl: string): HomeState => {
         total: entry?.total,
         workflow: entry?.workflow ?? true,
         calendar: entry?.calendar ?? true,
+        counseling: entry?.counseling ?? false,
         requesting: entry?.requesting ?? false,
         seq: entry?.seq ?? 0,
         appliedSeq: entry?.appliedSeq ?? 0,
@@ -178,6 +181,7 @@ const apply = (serverUrl: string, entry: Entry, result: HomeFetchResult) => {
     if (result.status === 'absent') {
         logWarning('K-279: home absent');
         entry.phase = 'absent';
+        entry.counseling = false;
         setRemembered(serverUrl, undefined);
         return;
     }
@@ -197,6 +201,7 @@ const apply = (serverUrl: string, entry: Entry, result: HomeFetchResult) => {
         entry.phase = 'unavailable';
         entry.workflow = true;
         entry.calendar = true;
+        entry.counseling = false;
         setRemembered(serverUrl, undefined);
         return;
     }
@@ -204,6 +209,9 @@ const apply = (serverUrl: string, entry: Entry, result: HomeFetchResult) => {
     entry.total = answer.total;
     entry.workflow = answer.workflow;
     entry.calendar = answer.calendar;
+
+    // Redmine に聞けなかった答えで3つ目を消すと、表示中の予約ページが外れて入力を失う（K-288 I-3）
+    entry.counseling = answer.counseling ?? entry.counseling;
     setRemembered(serverUrl, answer.baseUrl);
 };
 
@@ -317,6 +325,7 @@ export const forgetServerMemory = (serverUrl: string) => {
     entry.total = undefined;
     entry.workflow = true;
     entry.calendar = true;
+    entry.counseling = false;
     entry.requesting = false;
     entry.pendingDone = false;
     entry.lastStartAt = undefined;

@@ -11,6 +11,7 @@ export const HOME_PATH = '/api/v1/weaver_home';
 export const MSG_MAX = 256;
 export const WORKFLOW_PATH = '/weaver_workflow';
 export const CALENDAR_PATH = '/calendar';
+export const COUNSELING_PATH = '/calendar/slots'; // K-288: カウンセリング予約
 export const ACCESS_PATH = '/cdn-cgi/access/'; // 入口の確認が配下のホストに予約している道
 
 export const THROTTLE_MS = 30000;
@@ -245,7 +246,7 @@ export const isBadgeText = (value: unknown): value is string =>
 export type HomeAnswer =
     {kind: 'failed'} |
     {kind: 'unavailable'; userId?: number} |
-    {kind: 'ok'; baseUrl: string; userId?: number; total?: string; workflow: boolean; calendar: boolean};
+    {kind: 'ok'; baseUrl: string; userId?: number; total?: string; workflow: boolean; calendar: boolean; counseling?: boolean};
 
 export const parseHomeResponse = (body: unknown): HomeAnswer => {
     if (!isObject(body) || body.version !== 1) {
@@ -264,6 +265,9 @@ export const parseHomeResponse = (body: unknown): HomeAnswer => {
         total: isBadgeText(body.total) ? body.total : undefined,
         workflow: both ? body.workflow as boolean : true,
         calendar: both ? body.calendar as boolean : true,
+
+        // K-288: Redmine に聞けなかった答えでは undefined（前の値を保つ）。聞けたときは true だけを true にする
+        counseling: both ? body.counseling === true : undefined,
     };
 };
 
