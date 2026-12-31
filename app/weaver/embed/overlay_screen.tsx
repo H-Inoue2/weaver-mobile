@@ -21,8 +21,9 @@ import {openInAppBrowser} from '../in_app_browser';
 import {getWeaverMessage, useWeaverMessage} from '../messages';
 
 import {embedDeps} from './deps';
-import EmbedBar, {EMBED_COLORS, useDarkStatusText} from './embed_bar';
+import EmbedBar, {useEmbedStatusText} from './embed_bar';
 import {showEmbedMenu} from './embed_menu';
+import {useEmbedPalette} from './embed_palette';
 import EmbedView, {type EmbedViewRef} from './embed_view';
 import {getHomeState, markStaleEntry, refresh, waitForAnswerAfter} from './home_store';
 import {CLOSE_EVENT, closeEmbedOverlay, overlayShown} from './open';
@@ -54,7 +55,8 @@ export default function OverlayScreen({serverUrl, url}: Props) {
     const t = useWeaverMessage();
     const {locale} = useIntl();
     const navigation = useNavigation();
-    useDarkStatusText('mount'); // K-289 FR-13: 表示から外れるまで、時計・電池の文字を濃い色にする
+    useEmbedStatusText('mount'); // K-289 FR-13: 表示から外れるまで、時計・電池の文字を帯の明暗に合わせる
+    const palette = useEmbedPalette();
     const [baseUrl] = useState(() => {
         const base = getHomeState(serverUrl).baseUrl;
         return base && classifyNavigation(url, {baseUrl: base, serverUrl, isTopFrame: true}) === 'embed' ? base : undefined;
@@ -128,7 +130,7 @@ export default function OverlayScreen({serverUrl, url}: Props) {
     return (
         <SafeAreaView
             edges={['bottom', 'left', 'right']}
-            style={[styles.flex, {backgroundColor: EMBED_COLORS.page}]}
+            style={[styles.flex, {backgroundColor: palette.page}]}
         >
             <EmbedBar
                 title={t(`weaver.embed.title.${title}`)}

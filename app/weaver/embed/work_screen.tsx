@@ -17,8 +17,9 @@ import {tryOpenURL} from '@utils/url';
 import {openInAppBrowser} from '../in_app_browser';
 import {useWeaverMessage} from '../messages';
 
-import EmbedBar, {EMBED_COLORS, useDarkStatusText} from './embed_bar';
+import EmbedBar, {useEmbedStatusText} from './embed_bar';
 import {showEmbedMenu} from './embed_menu';
+import {useEmbedPalette} from './embed_palette';
 import EmbedTabs, {type TabItem} from './embed_tabs';
 import EmbedView, {type EmbedViewRef} from './embed_view';
 import {useHomeValue} from './home_hook';
@@ -49,7 +50,8 @@ const itemsFor = (workflow: boolean, calendar: boolean, counseling: boolean): It
 export default function WorkScreen() {
     const serverUrl = useServerUrl();
     const t = useWeaverMessage();
-    useDarkStatusText('focus'); // K-289 FR-13: この画面を見ている間だけ、時計・電池の文字を濃い色にする
+    useEmbedStatusText('focus'); // K-289 FR-13: この画面を見ている間だけ、時計・電池の文字を帯の明暗に合わせる
+    const palette = useEmbedPalette();
     const phase = useHomeValue(serverUrl, (state) => state.phase);
     const baseUrl = useHomeValue(serverUrl, (state) => state.baseUrl);
     const workflow = useHomeValue(serverUrl, (state) => state.workflow);
@@ -85,6 +87,7 @@ export default function WorkScreen() {
         focused.current = true;
         refresh(serverUrl, 'tab_focus');
         reloadStaleEntry();
+        views.current[current.current.active]?.syncTheme(); // K-289 §5.8: 前に出た時に、見えている項目の明暗を今のテーマに合わせる
         return () => {
             focused.current = false;
         };
@@ -93,6 +96,7 @@ export default function WorkScreen() {
     // 切り替えて見えた項目も、古ければ取り直す（D-104）
     useEffect(() => {
         reloadStaleEntry();
+        views.current[active]?.syncTheme(); // K-289 §5.8: 切り替えて見えた項目も同じ
     }, [active, reloadStaleEntry]);
 
     const onHardwareBack = useCallback(() => {
@@ -152,8 +156,8 @@ export default function WorkScreen() {
         );
     } else if (!usable) {
         content = requesting ? (
-            <View style={[styles.center, {backgroundColor: EMBED_COLORS.page}]}>
-                <ActivityIndicator color={EMBED_COLORS.blue}/>
+            <View style={[styles.center, {backgroundColor: palette.page}]}>
+                <ActivityIndicator color={palette.accent}/>
             </View>
         ) : (
             <InfoPanel
@@ -181,7 +185,7 @@ export default function WorkScreen() {
     );
 
     return (
-        <View style={[styles.flex, {backgroundColor: EMBED_COLORS.page}]}>
+        <View style={[styles.flex, {backgroundColor: palette.page}]}>
             {bar}
             {content ?? (
                 <View style={styles.flex}>

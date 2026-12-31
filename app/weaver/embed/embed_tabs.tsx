@@ -1,13 +1,13 @@
 // Copyright (c) 2026-present H.I. MET Architect (Weaver). See LICENSE.txt for license information.
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
-// K-289: 仕事タブの上の帯のタイル（設計書 §5）。PC のホームの3つのタイルと同じ印（チップ）と形。色は固定（会話のテーマを見ない）。
+// K-289: 仕事タブの上の帯のタイル（設計書 §5）。PC のホームの3つのタイルと同じ印（チップ）と形。色は embed_palette.ts の部品から読む（テーマに追従。設計書 §3・§5.2）。
 
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import Svg, {Path, Rect} from 'react-native-svg';
 
-import {EMBED_COLORS} from './embed_bar';
+import {useEmbedPalette, type EmbedChip} from './embed_palette';
 
 export type TabItem = 'workflow' | 'calendar' | 'counseling';
 
@@ -16,13 +16,6 @@ type Props = {
     active: TabItem;
     label: (item: TabItem) => string;
     onSelect: (item: TabItem) => void;
-};
-
-// 印（チップ）の色。名前の色は選択中か否かで決める（§5.2）
-const CHIP: Record<TabItem, {background: string; stroke: string}> = {
-    calendar: {background: '#e8f0fa', stroke: EMBED_COLORS.blue},
-    workflow: {background: EMBED_COLORS.blue, stroke: EMBED_COLORS.white},
-    counseling: {background: '#fbe8e4', stroke: '#a85a5a'},
 };
 
 // 名前は1行のまま縮めて収める（K-288 NFR-03。項目の数によらず使う。§5.4）
@@ -40,14 +33,11 @@ const styles = StyleSheet.create({
         padding: 4,
         borderWidth: 1,
         borderRadius: 10,
-        borderColor: 'rgba(22,48,79,.14)',
-        backgroundColor: EMBED_COLORS.white,
         alignItems: 'center',
         justifyContent: 'center',
     },
     tileOther: {
         elevation: 1,
-        shadowColor: '#101828',
         shadowOpacity: 0.06,
         shadowOffset: {width: 0, height: 1},
         shadowRadius: 1,
@@ -62,17 +52,16 @@ const styles = StyleSheet.create({
         bottom: -1,
         borderWidth: 2,
         borderRadius: 10,
-        borderColor: EMBED_COLORS.navy,
     },
     chip: {width: 22, height: 22, borderRadius: 7, marginBottom: 3, alignItems: 'center', justifyContent: 'center'},
     name: {fontSize: 14},
-    nameSelected: {fontWeight: '700', color: EMBED_COLORS.navy},
-    nameOther: {fontWeight: '500', color: EMBED_COLORS.mute},
+    nameSelected: {fontWeight: '700'},
+    nameOther: {fontWeight: '500'},
 });
 
 // PC の SVG（public/images/weaver_staff_{calendar,workflow,counseling_v4}.svg）と同じ形。絵は飾り
-function TabIcon({item}: {item: TabItem}) {
-    const common = {fill: 'none', stroke: CHIP[item].stroke, strokeLinecap: 'round', strokeLinejoin: 'round'} as const;
+function TabIcon({item, chip}: {item: TabItem; chip: EmbedChip}) {
+    const common = {fill: 'none', stroke: chip.stroke, strokeLinecap: 'round', strokeLinejoin: 'round'} as const;
     let shapes;
     if (item === 'calendar') {
         shapes = (
@@ -148,6 +137,8 @@ function TabIcon({item}: {item: TabItem}) {
 }
 
 export default function EmbedTabs({items, active, label, onSelect}: Props) {
+    const palette = useEmbedPalette();
+
     return (
         <View
             accessibilityRole='tablist'
@@ -155,31 +146,40 @@ export default function EmbedTabs({items, active, label, onSelect}: Props) {
         >
             {items.map((item) => {
                 const selected = item === active;
+                const chip = palette.chips[item];
                 return (
                     <TouchableOpacity
                         key={item}
                         accessibilityRole='tab'
                         accessibilityState={{selected}}
                         onPress={() => onSelect(item)}
-                        style={[styles.tile, !selected && styles.tileOther]}
+                        style={[
+                            styles.tile,
+                            {borderColor: palette.line, backgroundColor: palette.surface},
+                            !selected && palette.shadow !== null && styles.tileOther,
+                            !selected && palette.shadow !== null && {shadowColor: palette.shadow},
+                        ]}
                     >
                         <View
                             accessibilityElementsHidden={true}
                             importantForAccessibility='no-hide-descendants'
-                            style={[styles.chip, {backgroundColor: CHIP[item].background}]}
+                            style={[styles.chip, {backgroundColor: chip.background}]}
                         >
-                            <TabIcon item={item}/>
+                            <TabIcon
+                                item={item}
+                                chip={chip}
+                            />
                         </View>
                         <Text
                             {...NAME_TEXT}
-                            style={[styles.name, selected ? styles.nameSelected : styles.nameOther]}
+                            style={[styles.name, selected ? styles.nameSelected : styles.nameOther, {color: selected ? palette.text : palette.textMuted}]}
                         >
                             {label(item)}
                         </Text>
                         {selected && (
                             <View
                                 pointerEvents='none'
-                                style={styles.ring}
+                                style={[styles.ring, {borderColor: palette.accent}]}
                             />
                         )}
                     </TouchableOpacity>

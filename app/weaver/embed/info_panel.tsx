@@ -2,14 +2,14 @@
 // Part of Weaver, which is based on Mattermost Mobile (Apache-2.0).
 
 // K-279 R3: 説明の画面（詳細設計 §2.8）。埋め込みの場所に不透明で重ねる。
-// K-289: 色は会話のテーマを見ず、いつも明るい色に固定する（設計書 §5.6）。
+// K-289 v0.3: 色は embed_palette.ts の部品から読む（テーマに追従。設計書 §5.6）。
 
 import React from 'react';
 import {StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 
 import CompassIcon, {type CompassIconName} from '@components/compass_icon';
 
-import {EMBED_COLORS} from './embed_bar';
+import {useEmbedPalette} from './embed_palette';
 
 type Props = {
     icon: CompassIconName;
@@ -27,14 +27,15 @@ const styles = StyleSheet.create({
 });
 
 export default function InfoPanel({icon, title, body, buttonLabel, onPress}: Props) {
-    const color = {color: EMBED_COLORS.ink};
+    const palette = useEmbedPalette();
+    const color = {color: palette.text};
 
     return (
-        <View style={[styles.container, {backgroundColor: EMBED_COLORS.page}]}>
+        <View style={[styles.container, {backgroundColor: palette.page}]}>
             <CompassIcon
                 name={icon}
                 size={34}
-                color={EMBED_COLORS.ink}
+                color={palette.text}
             />
             <Text style={[styles.title, color]}>{title}</Text>
             {Boolean(body) && <Text style={[styles.body, color]}>{body}</Text>}
@@ -42,9 +43,9 @@ export default function InfoPanel({icon, title, body, buttonLabel, onPress}: Pro
                 <TouchableOpacity
                     accessibilityRole='button'
                     onPress={onPress}
-                    style={[styles.button, {backgroundColor: EMBED_COLORS.blue}]}
+                    style={[styles.button, {backgroundColor: palette.buttonBg}]}
                 >
-                    <Text style={{color: EMBED_COLORS.white}}>{buttonLabel}</Text>
+                    <Text style={{color: palette.buttonText}}>{buttonLabel}</Text>
                 </TouchableOpacity>
             )}
         </View>

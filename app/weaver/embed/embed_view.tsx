@@ -21,7 +21,7 @@ import {openInAppBrowser} from '../in_app_browser';
 import {useWeaverMessage, getWeaverMessage} from '../messages';
 
 import {embedDeps} from './deps';
-import {EMBED_COLORS} from './embed_bar';
+import {useEmbedPalette} from './embed_palette';
 import {getHomeState, subscribeHome} from './home_store';
 import InfoPanel from './info_panel';
 import {handleAppLink} from './open';
@@ -58,6 +58,7 @@ export type EmbedViewRef = {
     goBack: () => void;
     loadUrl: (url: string) => void;
     currentUrl: () => string;
+    syncTheme: () => void; // K-289 §5.8: 作った時の明暗が今のテーマと違うときだけ作り直す（前に出た時に頼まれる）
 };
 
 type Props = {
@@ -72,9 +73,9 @@ type Props = {
     isShown?: () => boolean; // 隠れていても生きる埋め込み（タブ）が、今見えているか（D-102）
 };
 
-type Latest = Props & {intl: IntlShape};
+type Latest = Props & {intl: IntlShape; dark: boolean}; // dark＝いまのテーマの明暗（embed_palette）
 
-type Web = {key: number; uri: string};
+type Web = {key: number; uri: string; dark: boolean}; // dark＝この WebView を作った時の明暗（名乗りに使う。作った時のまま変えない）
 
 type Snapshot = {
     phase: EmbedPhase;
@@ -88,6 +89,9 @@ export const ORIGIN_WHITELIST = ['*'];
 
 // K-289 FR-07: 先頭の WeaverUI/1 が「新しいアプリ」の目印（サーバーが予約リンクを出し分ける）。末尾は今までと同じ
 export const USER_AGENT = `WeaverUI/1 WeaverMobile/${nativeApplicationVersion ?? '0'}`;
+
+// K-289 v0.3 §4.4: テーマが暗いときだけ、先頭に WeaverTheme/dark を付ける（サーバーが暗い CSS を出す目印）。ログインは USER_AGENT のまま（I-7）
+export const embedUserAgent = (dark: boolean) => (dark ? `WeaverTheme/dark ${USER_AGENT}` : USER_AGENT);
 const SLOW_MS = 1000;
 const RETRY_GUARD_MS = 1000;
 
@@ -178,7 +182,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         if (state.phase === 'covering') {
             coverKey = keys;
         }
-        update({web: {key: keys, uri}, loading: false});
+        update({web: {key: keys, uri, dark: props().dark}, loading: false});
     };
 
     const goOffline = () => {
@@ -193,6 +197,14 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             setPhase('loading_first');
         }
         createWeb(lastUrl);
+    };
+
+    // 前に出た時に頼まれる。作った時の明暗が今と違うときだけ作り直す。web が無い（確認中・使えない・つながらない）ときは何もしない
+    // （次に作る時に新しい名乗りになる）。見ている途中には呼ばれない（入力を失わない。NFR-08・I-6）
+    const syncTheme = () => {
+        if (state.web && state.web.dark !== props().dark) {
+            recreate();
+        }
     };
 
     // 消し終わった（または確かめが済んだ）後の続き
@@ -542,7 +554,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
             createWeb(url);
         } else {
             pageUrl = url;
-            update({web: {key: state.web.key, uri: url}});
+            update({web: {key: state.web.key, uri: url, dark: state.web.dark}});
         }
     };
 
@@ -595,6 +607,7 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
         loadUrl,
         goBack: () => webRef.current?.goBack(),
         currentUrl: () => pageUrl,
+        syncTheme,
         retry,
         onLoadStart,
         onLoadEnd,
@@ -609,18 +622,18 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
 
 const styles = StyleSheet.create({
     flex: {flex: 1},
-    web: {flex: 1, backgroundColor: EMBED_COLORS.page},
+    web: {flex: 1},
     cover: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center'},
-    white: {backgroundColor: EMBED_COLORS.page},
-    slow: {color: EMBED_COLORS.mute, marginTop: 8},
+    slow: {marginTop: 8},
     line: {position: 'absolute', top: 0, left: 0, right: 0, height: 3},
 });
 
 const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
     const intl = useIntl();
     const t = useWeaverMessage();
-    const latest = useRef<Latest>({...componentProps, intl});
-    latest.current = {...componentProps, intl};
+    const palette = useEmbedPalette();
+    const latest = useRef<Latest>({...componentProps, intl, dark: palette.dark});
+    latest.current = {...componentProps, intl, dark: palette.dark};
     const webRef = useRef<WebView<object>>(null);
     const [snapshot, setSnapshot] = useState<Snapshot>(INITIAL);
     const [controller] = useState(() => createController(latest, webRef, setSnapshot));
@@ -649,6 +662,7 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
         goBack: controller.goBack,
         loadUrl: controller.loadUrl,
         currentUrl: controller.currentUrl,
+        syncTheme: controller.syncTheme,
     }), [controller]);
 
     const webView = web && (
@@ -660,7 +674,7 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
             onShouldStartLoadWithRequest={(request) => controller.onShouldStartLoad(web.key, request)}
             onOpenWindow={controller.onOpenWindow}
             setSupportMultipleWindows={true}
-            applicationNameForUserAgent={USER_AGENT}
+            applicationNameForUserAgent={embedUserAgent(web.dark)}
             allowsBackForwardNavigationGestures={true}
             onMessage={(event) => controller.onMessage(web.key, event)}
             onLoadStart={(event) => controller.onLoadStart(web.key, event)}
@@ -669,7 +683,7 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
             onError={() => controller.onError(web.key)}
             onContentProcessDidTerminate={() => controller.onProcessGone(web.key)}
             onRenderProcessGone={() => controller.onProcessGone(web.key)}
-            style={styles.web}
+            style={[styles.web, {backgroundColor: palette.page}]}
         />
     );
 
@@ -685,16 +699,16 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
                     {webView}
                 </KeyboardAvoidingView>
             ) : webView}
-            {phase === 'shown' && loading && <View style={[styles.line, {backgroundColor: EMBED_COLORS.blue}]}/>}
+            {phase === 'shown' && loading && <View style={[styles.line, {backgroundColor: palette.accent}]}/>}
             {phase === 'checking' && (
-                <View style={[styles.cover, styles.white]}>
-                    <ActivityIndicator color={EMBED_COLORS.blue}/>
+                <View style={[styles.cover, {backgroundColor: palette.page}]}>
+                    <ActivityIndicator color={palette.accent}/>
                 </View>
             )}
             {phase === 'loading_first' && (
-                <View style={[styles.cover, styles.white]}>
-                    <ActivityIndicator color={EMBED_COLORS.blue}/>
-                    {slow && <Text style={styles.slow}>{t('weaver.embed.loading')}</Text>}
+                <View style={[styles.cover, {backgroundColor: palette.page}]}>
+                    <ActivityIndicator color={palette.accent}/>
+                    {slow && <Text style={[styles.slow, {color: palette.textMuted}]}>{t('weaver.embed.loading')}</Text>}
                 </View>
             )}
             {phase === 'offline' && (
