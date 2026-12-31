@@ -187,8 +187,8 @@ describe('UT-34 isTrustedSender（GA-4・§5.2。土台はパスつき）', () =
 });
 
 describe('UT-35 parseHomeResponse（GA-9・FR-02・§10.3）', () => {
-    const FULL = {version: 1, redmine_url: 'https://redmine.test/', redmine_user_id: 7, total: '2', workflow: true, calendar: false};
-    const OK = {kind: 'ok', baseUrl: B, userId: 7, total: '2', workflow: true, calendar: false};
+    const FULL = {version: 1, redmine_url: 'https://redmine.test/', redmine_user_id: 7, total: '2', workflow: true, calendar: false, counseling: true};
+    const OK = {kind: 'ok', baseUrl: B, userId: 7, total: '2', workflow: true, calendar: false, counseling: true};
     const without = (key: string) => {
         const body: Record<string, unknown> = {...FULL};
         delete body[key];
@@ -212,10 +212,12 @@ describe('UT-35 parseHomeResponse（GA-9・FR-02・§10.3）', () => {
         ...['0', '100', 'abc', '', '+', '<b>1</b>', null, 2].map((v): [string, unknown, object] => [
             `total ${JSON.stringify(v)}`, {...FULL, total: v}, {...OK, total: undefined},
         ]),
-        ['workflow だけ偽', {...without('calendar'), workflow: false}, {...OK, workflow: true, calendar: true}],
-        ['calendar だけ', without('workflow'), {...OK, workflow: true, calendar: true}],
-        ['workflow が真偽でない', {...FULL, workflow: 'false'}, {...OK, workflow: true, calendar: true}],
+        ['workflow だけ偽', {...without('calendar'), workflow: false}, {...OK, workflow: true, calendar: true, counseling: undefined}],
+        ['calendar だけ', without('workflow'), {...OK, workflow: true, calendar: true, counseling: undefined}],
+        ['workflow が真偽でない', {...FULL, workflow: 'false'}, {...OK, workflow: true, calendar: true, counseling: undefined}],
         ['両方偽', {...FULL, workflow: false}, {...OK, workflow: false, calendar: false}],
+        ['counseling なし', without('counseling'), {...OK, counseling: false}],
+        ['counseling が文字列', {...FULL, counseling: 'true'}, {...OK, counseling: false}],
     ];
 
     it.each(rows)('%s', (_name, body, expected) => {

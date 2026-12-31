@@ -97,6 +97,34 @@ describe('UT-38 口の答えと状態（FR-02・§10.1・§10.3）', () => {
     });
 });
 
+// K-288 I-3: Redmine に聞けなかった答え（workflow・calendar が無い）で3つ目を消すと、表示中の予約ページが外れて入力を失う。
+describe('K-288 UT-01 カウンセリングの可否は、聞けなかった答えでは前の値を保つ（I-3）', () => {
+    it('初期は偽／true を受けて真／聞けなかった答えは真のまま／聞けて欄なし・使えない・忘れるで偽', async () => {
+        const {net, store} = load();
+        await store.loadRemembered();
+        const asked = {workflow: true, calendar: true};
+        const counseling = () => store.getHomeState(S).counseling;
+        const answer = async (body: object) => {
+            net.set(S, body);
+            await ask(store, S);
+            return counseling();
+        };
+
+        expect(counseling()).toBe(false);
+        expect(await answer(home({...asked, counseling: true}))).toBe(true);
+        expect(await answer(home())).toBe(true);
+        expect(await answer(home(asked))).toBe(false);
+
+        expect(await answer(home({...asked, counseling: true}))).toBe(true);
+        expect(await answer({version: 1, redmine_user_id: 7})).toBe(false);
+
+        expect(await answer(home({...asked, counseling: true}))).toBe(true);
+        store.forgetServerMemory(S);
+        expect(counseling()).toBe(false);
+        expect(await answer(home())).toBe(false);
+    });
+});
+
 describe('UT-39 ログアウトで捨てる・世代の違う答え（GA-5・A7・A8・D-71）', () => {
     it('忘れた直後は空。止めていた要求の答えは反映しない。次の答えは反映する', async () => {
         const {world, net, store} = load();
