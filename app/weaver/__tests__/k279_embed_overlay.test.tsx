@@ -19,6 +19,16 @@ import {openInAppBrowser} from '../in_app_browser';
 const {B, B2, flush, deferred, makeWorld, makeNet, install, webviews} = require('./k279_embed_fakes.cjs');
 
 jest.mock('react-native-webview', () => require('./k279_embed_fakes.cjs').webViewModule(), {virtual: true});
+// K-289: embed_bar が useNavigation・useFocusEffect を読む（時計の文字色）。共通の設定のモックには無いので、この試験で足す
+jest.mock('expo-router', () => {
+    const ReactActual = require('react');
+    const navigation = {setOptions: jest.fn(), getParent: jest.fn(() => undefined), isFocused: () => true, addListener: jest.fn(() => jest.fn())};
+    return {
+        router: {push: jest.fn(), back: jest.fn(), navigate: jest.fn()},
+        useNavigation: () => navigation,
+        useFocusEffect: (effect: () => void) => ReactActual.useEffect(effect, [effect]),
+    };
+});
 jest.mock('../in_app_browser', () => ({openInAppBrowser: jest.fn()}));
 jest.mock('@screens/navigation', () => ({
     navigateBack: jest.fn(() => Promise.resolve()),
