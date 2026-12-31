@@ -475,6 +475,7 @@ describe('K-139 実リポジトリの静的確認（IT-14〜20）', () => {
             'app/weaver/embed/work_tab_icon.tsx',
             'app/weaver/embed/embed_tabs.tsx',
             'app/weaver/embed/work_screen.tsx',
+            'app/weaver/embed/embed_palette.ts', // K-289 v0.3
             'app/routes/(authenticated)/(home)/weaver_work.tsx',
             'app/routes/(authenticated)/(home)/_layout.tsx',
             'app/screens/home/tab_bar/index.tsx',

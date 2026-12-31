@@ -900,3 +900,16 @@ describe('UT-53 ずれの繰り返し（GA-6・§6.4）', () => {
         }
     });
 });
+
+// K-289 T-4（v0.3）: 名乗りの出し分け（サーバーが暗い CSS を出す元）。色の値は固定しない
+describe('K-289 T-4 名乗りと明暗の対応', () => {
+    it('embedUserAgent は暗いときだけ WeaverTheme/dark を前に足す。パレットの暗/明はテーマで決まる', () => {
+        const {embedUserAgent, USER_AGENT} = require('../embed/embed_view');
+        const {getEmbedPalette} = require('../embed/embed_palette');
+        const {Preferences} = require('@constants');
+        expect(embedUserAgent(false)).toBe(USER_AGENT);
+        expect(embedUserAgent(true)).toBe(`WeaverTheme/dark ${USER_AGENT}`);
+        expect(getEmbedPalette(Preferences.THEMES.onyx).dark).toBe(true);
+        expect(getEmbedPalette(Preferences.THEMES.denim).dark).toBe(false);
+    });
+});
