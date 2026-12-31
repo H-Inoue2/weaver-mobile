@@ -85,6 +85,7 @@ type Snapshot = {
 
 const INITIAL: Snapshot = {phase: 'checking', loading: false, drops: 0};
 export const ORIGIN_WHITELIST = ['*'];
+
 // K-289 FR-07: 先頭の WeaverUI/1 が「新しいアプリ」の目印（サーバーが予約リンクを出し分ける）。末尾は今までと同じ
 export const USER_AGENT = `WeaverUI/1 WeaverMobile/${nativeApplicationVersion ?? '0'}`;
 const SLOW_MS = 1000;
