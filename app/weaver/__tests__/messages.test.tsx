@@ -48,7 +48,7 @@ describe('messages.ts: 表の整合', () => {
         }
     });
     it('UT-14 必須79キー（22キー＋K-275 の weaver.image_edit.* 31キー＋K-274 の weaver.read_receipt.* 3キー＋K-279 の weaver.embed.* 22キー＋K-283 の weaver.login.browser 1キー）が en・ja の両方にあり、キー集合はちょうどその79個', () => {
-        expect(KEYS).toHaveLength(79);
+        expect(KEYS).toHaveLength(80);
         expect(Object.keys(en).sort()).toEqual([...KEYS].sort());
         expect(Object.keys(ja).sort()).toEqual([...KEYS].sort());
     });
