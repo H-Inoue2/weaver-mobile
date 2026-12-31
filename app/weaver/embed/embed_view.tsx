@@ -13,7 +13,6 @@ import {KeyboardAvoidingView} from 'react-native-keyboard-controller';
 import {WebView} from 'react-native-webview';
 
 import {SNACK_BAR_TYPE} from '@constants/snack_bar';
-import {useTheme} from '@context/theme';
 import {logWarning} from '@utils/log';
 import {showSnackBar} from '@utils/snack_bar';
 import {tryOpenURL} from '@utils/url';
@@ -22,6 +21,7 @@ import {openInAppBrowser} from '../in_app_browser';
 import {useWeaverMessage, getWeaverMessage} from '../messages';
 
 import {embedDeps} from './deps';
+import {EMBED_COLORS} from './embed_bar';
 import {getHomeState, subscribeHome} from './home_store';
 import InfoPanel from './info_panel';
 import {handleAppLink} from './open';
@@ -85,7 +85,8 @@ type Snapshot = {
 
 const INITIAL: Snapshot = {phase: 'checking', loading: false, drops: 0};
 export const ORIGIN_WHITELIST = ['*'];
-export const USER_AGENT = `WeaverMobile/${nativeApplicationVersion ?? '0'}`;
+// K-289 FR-07: 先頭の WeaverUI/1 が「新しいアプリ」の目印（サーバーが予約リンクを出し分ける）。末尾は今までと同じ
+export const USER_AGENT = `WeaverUI/1 WeaverMobile/${nativeApplicationVersion ?? '0'}`;
 const SLOW_MS = 1000;
 const RETRY_GUARD_MS = 1000;
 
@@ -607,16 +608,15 @@ function createController(latest: RefObject<Latest>, webRef: RefObject<WebView<o
 
 const styles = StyleSheet.create({
     flex: {flex: 1},
-    web: {flex: 1, backgroundColor: '#ffffff'},
+    web: {flex: 1, backgroundColor: EMBED_COLORS.page},
     cover: {...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center'},
-    white: {backgroundColor: '#ffffff'},
-    slow: {color: '#555555', marginTop: 8},
+    white: {backgroundColor: EMBED_COLORS.page},
+    slow: {color: EMBED_COLORS.mute, marginTop: 8},
     line: {position: 'absolute', top: 0, left: 0, right: 0, height: 3},
 });
 
 const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
     const intl = useIntl();
-    const theme = useTheme();
     const t = useWeaverMessage();
     const latest = useRef<Latest>({...componentProps, intl});
     latest.current = {...componentProps, intl};
@@ -684,15 +684,15 @@ const EmbedView = forwardRef<EmbedViewRef, Props>((componentProps, ref) => {
                     {webView}
                 </KeyboardAvoidingView>
             ) : webView}
-            {phase === 'shown' && loading && <View style={[styles.line, {backgroundColor: theme.buttonBg}]}/>}
+            {phase === 'shown' && loading && <View style={[styles.line, {backgroundColor: EMBED_COLORS.blue}]}/>}
             {phase === 'checking' && (
-                <View style={[styles.cover, {backgroundColor: theme.centerChannelBg}]}>
-                    <ActivityIndicator color={theme.buttonBg}/>
+                <View style={[styles.cover, styles.white]}>
+                    <ActivityIndicator color={EMBED_COLORS.blue}/>
                 </View>
             )}
             {phase === 'loading_first' && (
                 <View style={[styles.cover, styles.white]}>
-                    <ActivityIndicator color={theme.buttonBg}/>
+                    <ActivityIndicator color={EMBED_COLORS.blue}/>
                     {slow && <Text style={styles.slow}>{t('weaver.embed.loading')}</Text>}
                 </View>
             )}

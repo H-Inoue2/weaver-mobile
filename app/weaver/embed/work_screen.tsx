@@ -6,28 +6,27 @@
 
 import {useFocusEffect} from 'expo-router';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, View} from 'react-native';
 
 import {Screens} from '@constants';
 import {useServerUrl} from '@context/server';
-import {useTheme} from '@context/theme';
 import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import {navigateToHomeTab} from '@screens/navigation';
-import {changeOpacity} from '@utils/theme';
 import {tryOpenURL} from '@utils/url';
 
 import {openInAppBrowser} from '../in_app_browser';
 import {useWeaverMessage} from '../messages';
 
-import EmbedBar from './embed_bar';
+import EmbedBar, {EMBED_COLORS, useDarkStatusText} from './embed_bar';
 import {showEmbedMenu} from './embed_menu';
+import EmbedTabs, {type TabItem} from './embed_tabs';
 import EmbedView, {type EmbedViewRef} from './embed_view';
 import {useHomeValue} from './home_hook';
 import {clearStaleEntry, getHomeState, isUsable, markStaleEntry, refresh} from './home_store';
 import InfoPanel from './info_panel';
 import {CALENDAR_PATH, COUNSELING_PATH, isWorkflowEntry, WORKFLOW_PATH} from './rules';
 
-type Item = 'workflow' | 'calendar' | 'counseling';
+type Item = TabItem;
 
 const PATHS: Record<Item, string> = {workflow: WORKFLOW_PATH, calendar: CALENDAR_PATH, counseling: COUNSELING_PATH};
 
@@ -35,14 +34,7 @@ const styles = StyleSheet.create({
     flex: {flex: 1},
     center: {flex: 1, alignItems: 'center', justifyContent: 'center'},
     hidden: {opacity: 0},
-    segments: {flex: 1, flexDirection: 'row', justifyContent: 'center', height: '100%'},
-    segment: {minHeight: 44, paddingHorizontal: 10, justifyContent: 'center', borderBottomWidth: 3},
-    segmentCompact: {flexShrink: 1, paddingHorizontal: 6},
-    selected: {fontWeight: 'bold'},
 });
-
-// 3つのときだけ: 左右のボタンに重ならないよう、1行のまま縮めて収める（K-288 NFR-03）
-const COMPACT_TEXT = {numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.75, maxFontSizeMultiplier: 1.2};
 
 // 両方とも使える・両方とも使えない（権限は Redmine の画面が判断する。D-56）ときは2つ、片方だけならその1つ。
 // カウンセリングは使えるときだけ末尾に足す（K-288）
@@ -56,8 +48,8 @@ const itemsFor = (workflow: boolean, calendar: boolean, counseling: boolean): It
 
 export default function WorkScreen() {
     const serverUrl = useServerUrl();
-    const theme = useTheme();
     const t = useWeaverMessage();
+    useDarkStatusText('focus'); // K-289 FR-13: この画面を見ている間だけ、時計・電池の文字を濃い色にする
     const phase = useHomeValue(serverUrl, (state) => state.phase);
     const baseUrl = useHomeValue(serverUrl, (state) => state.baseUrl);
     const workflow = useHomeValue(serverUrl, (state) => state.workflow);
@@ -70,7 +62,6 @@ export default function WorkScreen() {
     const [visited, setVisited] = useState<Item[]>([]);
     const [back, setBack] = useState<Partial<Record<Item, boolean>>>({});
     const items = itemsFor(workflow, calendar, counseling);
-    const compact = items.length === 3;
     const active = chosen && items.includes(chosen) ? chosen : items[0];
 
     // 出来事（focus・戻る・メニュー）からは、その時の値を読む
@@ -142,32 +133,13 @@ export default function WorkScreen() {
         setChosen(item);
     };
 
-    const color = theme.sidebarHeaderTextColor;
     const segments = (
-        <View
-            accessibilityRole='tablist'
-            style={styles.segments}
-        >
-            {items.map((item) => {
-                const selected = item === active;
-                return (
-                    <TouchableOpacity
-                        key={item}
-                        accessibilityRole='tab'
-                        accessibilityState={{selected}}
-                        onPress={() => select(item)}
-                        style={[styles.segment, compact && styles.segmentCompact, {borderBottomColor: selected ? color : 'transparent'}]}
-                    >
-                        <Text
-                            {...(compact ? COMPACT_TEXT : undefined)}
-                            style={[{color: selected ? color : changeOpacity(color, 0.64)}, selected && styles.selected]}
-                        >
-                            {t(`weaver.embed.title.${item}`)}
-                        </Text>
-                    </TouchableOpacity>
-                );
-            })}
-        </View>
+        <EmbedTabs
+            items={items}
+            active={active}
+            label={(item) => t(`weaver.embed.title.${item}`)}
+            onSelect={select}
+        />
     );
 
     let content;
@@ -180,8 +152,8 @@ export default function WorkScreen() {
         );
     } else if (!usable) {
         content = requesting ? (
-            <View style={[styles.center, {backgroundColor: theme.centerChannelBg}]}>
-                <ActivityIndicator color={theme.buttonBg}/>
+            <View style={[styles.center, {backgroundColor: EMBED_COLORS.page}]}>
+                <ActivityIndicator color={EMBED_COLORS.blue}/>
             </View>
         ) : (
             <InfoPanel
@@ -209,7 +181,7 @@ export default function WorkScreen() {
     );
 
     return (
-        <View style={[styles.flex, {backgroundColor: theme.centerChannelBg}]}>
+        <View style={[styles.flex, {backgroundColor: EMBED_COLORS.page}]}>
             {bar}
             {content ?? (
                 <View style={styles.flex}>

@@ -11,7 +11,6 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {Screens} from '@constants';
 import {SNACK_BAR_TYPE} from '@constants/snack_bar';
-import {useTheme} from '@context/theme';
 import useAndroidHardwareBackHandler from '@hooks/android_back_handler';
 import useDidMount from '@hooks/did_mount';
 import {logWarning} from '@utils/log';
@@ -22,7 +21,7 @@ import {openInAppBrowser} from '../in_app_browser';
 import {getWeaverMessage, useWeaverMessage} from '../messages';
 
 import {embedDeps} from './deps';
-import EmbedBar from './embed_bar';
+import EmbedBar, {EMBED_COLORS, useDarkStatusText} from './embed_bar';
 import {showEmbedMenu} from './embed_menu';
 import EmbedView, {type EmbedViewRef} from './embed_view';
 import {getHomeState, markStaleEntry, refresh, waitForAnswerAfter} from './home_store';
@@ -52,10 +51,10 @@ const doneText = (locale: string, kind: DoneKind, total: string | undefined) => 
 };
 
 export default function OverlayScreen({serverUrl, url}: Props) {
-    const theme = useTheme();
     const t = useWeaverMessage();
     const {locale} = useIntl();
     const navigation = useNavigation();
+    useDarkStatusText('mount'); // K-289 FR-13: 表示から外れるまで、時計・電池の文字を濃い色にする
     const [baseUrl] = useState(() => {
         const base = getHomeState(serverUrl).baseUrl;
         return base && classifyNavigation(url, {baseUrl: base, serverUrl, isTopFrame: true}) === 'embed' ? base : undefined;
@@ -129,7 +128,7 @@ export default function OverlayScreen({serverUrl, url}: Props) {
     return (
         <SafeAreaView
             edges={['bottom', 'left', 'right']}
-            style={[styles.flex, {backgroundColor: theme.centerChannelBg}]}
+            style={[styles.flex, {backgroundColor: EMBED_COLORS.page}]}
         >
             <EmbedBar
                 title={t(`weaver.embed.title.${title}`)}
