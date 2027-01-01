@@ -169,6 +169,12 @@ function routeOf() {
     if (p.startsWith('/upload' + app + '/') && p.endsWith('/bundles') && method === 'POST') {
         return 'upload';
     }
+    // K-292: edit を開かない読み取り（製品版・内部テストのリリースの一覧。審査の状態を含む）と、edit 内の1トラックの取得
+    const tr = '/androidpublisher/v3/applications/' + scenario.packageName + '/tracks/';
+    const rel = p.startsWith(tr) && method === 'GET' && /^([a-z]+)\/releases$/.exec(p.slice(tr.length));
+    if (rel) {
+        return 'rel.' + rel[1];
+    }
     if (!p.startsWith(app)) {
         return 'unknown';
     }
@@ -181,6 +187,9 @@ function routeOf() {
     }
     if (/^\/[^/]+\/tracks$/.test(rest) && method === 'GET') {
         return 'tracks.list';
+    }
+    if (/^\/[^/]+\/tracks\/[^/]+$/.test(rest) && method === 'GET') {
+        return 'tracks.get';
     }
     if (/^\/[^/]+\/tracks\/[^/]+$/.test(rest) && (method === 'PUT' || method === 'PATCH')) {
         return 'tracks.update';

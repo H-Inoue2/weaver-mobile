@@ -9,6 +9,9 @@
 //   共通        PLAY_WIF_PROVIDER・PLAY_SERVICE_ACCOUNT・ACTIONS_ID_TOKEN_REQUEST_URL・ACTIONS_ID_TOKEN_REQUEST_TOKEN・RUNNER_TEMP・GITHUB_STEP_SUMMARY
 //   resolve     AAB_RUN_ID・GITHUB_TOKEN・GITHUB_REPOSITORY・GITHUB_REPOSITORY_ID・GITHUB_API_URL・GITHUB_OUTPUT（artifact=… と head_sha=… を書く）
 //   upload      RELEASE_NOTES_JA・RELEASE_NOTES_EN・.aab は $RUNNER_TEMP/in の直下
+// K-292 の追加（設計 §2.2・§5.1・§9）:
+//   check       edit を開かない読み取りだけ（製品版・内部テストのリリースと審査の状態）。GITHUB_REF が main 以外なら外へ呼ぶ前に止まる
+//   promote     GITHUB_REF・PRODUCTION_VERSION_CODE（数字だけ）・AAB_RUN_ID（空であること）・RELEASE_NOTES_JA・RELEASE_NOTES_EN
 
 export {};
 
@@ -71,6 +74,10 @@ function responses() {
         'tracks.update': ok({track: TRACK}),
         commit: ok({id: EDIT_ID}),
         delete: {status: 204, body: null},
+        // K-292: edit を開かない読み取り（製品版・内部テストのリリースと審査の状態）と、edit 内の1トラックの取得
+        'rel.production': ok({releases: [REL('2.45.0 (1026)', 1026, 'PUBLISHED')]}),
+        'rel.internal': ok({releases: [REL('2.45.0 (1028)', 1028, 'PUBLISHED', 'internal')]}),
+        'tracks.get': ok({track: TRACK, releases: [{versionCodes: ['1028'], status: 'completed'}]}),
     } as Record<string, {status: number; body: any}>;
 }
 
@@ -104,6 +111,7 @@ function world(o: {res?: Record<string, {status: number; body: any}>; env?: Reco
     }
     const env: Record<string, string> = {
         LANG: 'C.UTF-8', // ubuntu のランナーと同じ（文字数の数え方がロケールに依る実装でも、同じ条件になる）
+        GITHUB_REF: 'refs/heads/main',
         FAKE_CURL_DIR: s.posix(dir),
         RUNNER_TEMP: s.posix(runner),
         GITHUB_STEP_SUMMARY: s.posix(path.join(runner, 'summary')),
@@ -144,6 +152,36 @@ const mustFail = (r: any) => {
     expect(typeof r.rc).toBe('number');
     expect(r.rc).not.toBe(0);
 };
+
+// ---- K-292: 製品版への昇格（promote）の部品 ----
+const PROD = 1028; // 昇格する versionCode（内部テストで配布中の提出用ビルド）
+const STATE = 'RELEASE_LIFECYCLE_STATE_';
+const REL = (name: string, code: number, state: string, track = 'production') => ({releaseName: name, track, activeArtifacts: [{versionCode: code}], releaseLifecycleState: STATE + state});
+const prod = (...rels: any[]) => ({releases: rels});
+
+// 内部テストで配布中の版（edit 内は tracks.list・tracks.get、edit の外は rel.internal）と製品版（rel.production）を、実装がどちらから読んでも同じになるよう一緒に作る
+function promoteWorld(o: {production?: any; internal?: {code: number | null; status: string}; env?: Record<string, string>; res?: Record<string, {status: number; body: any}>} = {}) {
+    const internal = o.internal || {code: PROD, status: 'completed'};
+    const releases = internal.code === null ? undefined : [{versionCodes: [String(internal.code)], status: internal.status}];
+    const res = {
+        'rel.production': {status: 200, body: o.production === undefined ? prod(REL('2.45.0 (1026)', 1026, 'PUBLISHED')) : o.production},
+        'rel.internal': {status: 200, body: internal.code === null ? {} : prod(REL('2.45.0 (' + internal.code + ')', internal.code, internal.status === 'completed' ? 'PUBLISHED' : 'DRAFT', 'internal'))},
+        'tracks.get': {status: 200, body: {track: 'internal', releases}},
+        'tracks.list': {status: 200, body: {kind: 'androidpublisher#tracksListResponse', tracks: [{track: 'production', releases: [{versionCodes: ['1026'], status: 'completed'}]}, {track: 'beta'}, {track: 'alpha'}, {track: 'internal', releases}]}},
+        ...(o.res || {}),
+    };
+    return world({aabs: [], res, env: {AAB_RUN_ID: '', PRODUCTION_VERSION_CODE: String(PROD), RELEASE_NOTES_JA: '不具合を直しました。', RELEASE_NOTES_EN: '', ...(o.env || {})}});
+}
+
+// 走らせて、偽の API が「知らない呼び先」を1件も受けていないことまで確かめる（黙って成功・失敗にしない）
+function go(x: World, cmd = 'promote') {
+    const r = x.run(cmd);
+    expect(x.routes().filter((n) => n === 'unknown')).toEqual([]);
+    return r;
+}
+
+const EDIT_CALLS = ['insert', 'upload', 'tracks.update', 'commit', 'delete', 'tracks.list', 'tracks.get']; // edit を開いた後にだけ出る呼び出し
+const failedHeading = (x: World) => expect(x.summary().split('\n')[0]).toBe('## Google Play (promote): failed');
 
 describe('投入（upload）', () => {
     const flows: Array<[string, Record<string, string>, Array<{language: string; text: string}>]> = [
@@ -207,10 +245,148 @@ describe('投入（upload）', () => {
 });
 
 describe('確認モード（check）', () => {
-    it('.aab も更新内容も無しで成功し、upload・tracks.update・commit を呼ばず、edit を捨てる', () => {
-        const x: World = world({aabs: [], env: {RELEASE_NOTES_JA: ''}});
-        mustPass(x.run('check'));
-        expect(x.routes()).toEqual([...EDIT_STEPS, 'delete']);
+    it('edit を開かない読み取りだけで成功し、製品版・内部テストのリリースごとに versionCode と審査の状態を出す', () => {
+        const res = {
+            'rel.production': {status: 200, body: prod(REL('2.45.0 (1027)', 1027, 'IN_REVIEW'), REL('2.45.0 (1026)', 1026, 'PUBLISHED'))},
+            'rel.internal': {status: 200, body: prod(REL('2.45.0 (1027)', 1027, 'PUBLISHED', 'internal'))},
+        };
+        const x: World = world({aabs: [], env: {RELEASE_NOTES_JA: ''}, res});
+        mustPass(go(x, 'check'));
+        // 認証のあと、読み取り2つだけ。edit を作らない・捨てない・更新しない（審査中の版に影響しない）
+        expect(x.routes().slice(0, 3)).toEqual(['idtoken', 'sts', 'sa']);
+        expect(x.routes().slice(3).sort()).toEqual(['rel.internal', 'rel.production']);
+        expect(x.call('rel.production').headers.join('\n')).toContain(TOKENS.sa);
+        expect(new URL(x.call('rel.production').url).pathname).toBe(`/androidpublisher/v3/applications/${PKG}/tracks/production/releases`);
+        const lines = x.summary().split('\n');
+        for (const l of ['- production: 1027 RELEASE_LIFECYCLE_STATE_IN_REVIEW', '- production: 1026 RELEASE_LIFECYCLE_STATE_PUBLISHED', '- internal: 1027 RELEASE_LIFECYCLE_STATE_PUBLISHED']) {
+            expect(lines).toContain(l);
+        }
+    });
+});
+
+describe('製品版への昇格（promote）', () => {
+    // 環境変数でトラックや commit の指定を差し替えられないこと（§2.2 の 4・5）
+    const override = {TRACK: 'beta', PLAY_TRACK: 'beta', INPUT_TRACK: 'beta', CHANGES_IN_REVIEW_BEHAVIOR: 'CANCEL_IN_REVIEW_AND_SUBMIT'};
+
+    const flows: Array<[string, Record<string, string>, Array<{language: string; text: string}>]> = [
+        ['ja 500文字＋en 500文字', {RELEASE_NOTES_JA: 'あ'.repeat(500), RELEASE_NOTES_EN: 'e'.repeat(500)}, [{language: 'ja-JP', text: 'あ'.repeat(500)}, {language: 'en-US', text: 'e'.repeat(500)}]],
+        ['ja だけ（引用符と改行を含む）', {RELEASE_NOTES_JA: '1行目 "引用"\n2行目 \\ $X', RELEASE_NOTES_EN: ''}, [{language: 'ja-JP', text: '1行目 "引用"\n2行目 \\ $X'}]],
+    ];
+
+    it.each(flows)('1 昇格の成功（%s）: 製品版だけに versionCode 1つを出し、審査中なら止まる指定で commit する。アップロードはしない', (_n, env, notes) => {
+        const x: World = promoteWorld({env: {...env, ...override}});
+        mustPass(go(x));
+        const routes = x.routes();
+        expect(routes).not.toContain('upload');
+        expect(routes).not.toContain('delete');
+        // 製品版の状態は、edit を開く前に読む
+        expect(routes.indexOf('rel.production')).toBeGreaterThan(-1);
+        expect(routes.indexOf('rel.production')).toBeLessThan(routes.indexOf('insert'));
+        expect(routes.filter((n) => n === 'tracks.update')).toHaveLength(1);
+        expect(routes.filter((n) => n === 'commit')).toHaveLength(1);
+        expect(routes.indexOf('tracks.update')).toBeLessThan(routes.indexOf('commit'));
+
+        const update = x.call('tracks.update');
+        const b = JSON.parse(update.body);
+        expect(new URL(update.url).pathname.split('/').pop()).toBe('production');
+        expect(b.track === undefined ? 'production' : b.track).toBe('production');
+        expect(b.releases).toHaveLength(1);
+        expect(b.releases[0].versionCodes.map(String)).toEqual([String(PROD)]);
+        expect(b.releases[0].status).toBe('completed');
+        expect(b.releases[0].releaseNotes).toEqual(notes);
+
+        const commit = new URL(x.call('commit').url);
+        expect(commit.searchParams.getAll('changesInReviewBehavior')).toEqual(['ERROR_IF_IN_REVIEW']);
+        expect(commit.searchParams.has('changesNotSentForReview')).toBe(false);
+        expect(x.call('commit').body).not.toContain('changesNotSentForReview');
+
+        const lines = x.summary().split('\n');
+        expect(lines[0]).toBe('## Google Play (promote): success');
+        for (const l of ['- versionCode: ' + PROD, '- track: production', '- Play: committed']) {
+            expect(lines).toContain(l);
+        }
+    });
+
+    const done: Array<[string, string]> = [['審査中', 'IN_REVIEW'], ['公開済み', 'PUBLISHED']];
+
+    it.each(done)('2 提出済み（依頼の versionCode が%s）→ edit を開かずに成功し、提出済みと出す（commit の行は出さない）', (_n, state) => {
+        const x: World = promoteWorld({production: prod(REL('2.45.0 (1028)', PROD, state))});
+        mustPass(go(x));
+        expect(x.routes().filter((n) => EDIT_CALLS.includes(n))).toEqual([]);
+        const lines = x.summary().split('\n');
+        expect(lines[0]).toBe('## Google Play (promote): success');
+        expect(lines).toContain('- already submitted: ' + STATE + state);
+        expect(lines.filter((l) => l.includes('committed'))).toEqual([]);
+    });
+
+    // [名前, 製品版の応答, 進むか]。進む行は commit まで行って成功する（却下の後に、直した版を出せる）
+    const states: Array<[string, any, boolean]> = [
+        ['別の版が審査中', prod(REL('a', 1027, 'IN_REVIEW')), false],
+        ['別の版が未送信', prod(REL('a', 1027, 'NOT_SENT_FOR_REVIEW')), false],
+        ['別の版が承認済みで手動の公開待ち', prod(REL('a', 1027, 'APPROVED_NOT_PUBLISHED')), false],
+        ['別の版の状態が不明', prod(REL('a', 1027, 'UNSPECIFIED')), false],
+        ['先頭は公開済みで、2件目が審査中', prod(REL('a', 1026, 'PUBLISHED'), REL('b', 1027, 'IN_REVIEW')), false],
+        ['依頼の版が却下（NOT_APPROVED）', prod(REL('a', PROD, 'NOT_APPROVED')), false],
+        ['別の版が却下（NOT_APPROVED）と公開済みだけ', prod(REL('a', 1026, 'PUBLISHED'), REL('b', 1027, 'NOT_APPROVED')), true],
+        ['製品版にリリースが無い（releases の項目が無い）', {}, true],
+    ];
+
+    it.each(states)('3 製品版の状態（%s）', (_n, production, proceeds) => {
+        const x: World = promoteWorld({production});
+        const r = go(x);
+        if (proceeds) {
+            mustPass(r);
+            expect(x.routes()).toContain('commit');
+            expect(x.summary().split('\n')).toContain('- Play: committed');
+        } else {
+            mustFail(r);
+            expect(r.rc).toBe(1);
+            expect(s.all(r).trim()).not.toBe('');
+            expect(x.routes().filter((n) => EDIT_CALLS.includes(n))).toEqual([]); // edit を開く前に止まる
+            failedHeading(x);
+        }
+    });
+
+    const discards: Array<[string, {internal?: {code: number | null; status: string}; res?: Record<string, {status: number; body: any}>}, string[]]> = [
+        ['内部テストの配布中の版が別の versionCode', {internal: {code: 1027, status: 'completed'}}, []],
+        ['内部テストの版は同じだが、配布中（completed）でない', {internal: {code: PROD, status: 'draft'}}, []],
+        ['内部テストにリリースが無い', {internal: {code: null, status: ''}}, []],
+        ['commit が審査中の変更でエラー（CHANGES_ALREADY_IN_REVIEW）', {res: {commit: {status: 400, body: {error: {code: 400, message: 'Changes are already in review.', status: 'FAILED_PRECONDITION', details: [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'CHANGES_ALREADY_IN_REVIEW'}]}}}}}, ['tracks.update', 'commit']],
+    ];
+
+    it.each(discards)('4 edit を開いた後で止まる（%s）→ 失敗し、edit を捨てる。Play は変わらない', (_n, o, reached) => {
+        const x: World = promoteWorld(o);
+        const r = go(x);
+        mustFail(r);
+        expect(r.rc).toBe(1);
+        const routes = x.routes();
+        expect(routes).toContain('insert');
+        expect(routes[routes.length - 1]).toBe('delete');
+        expect(x.call('delete').url.split('?')[0].endsWith('/edits/' + EDIT_ID)).toBe(true);
+        expect(routes).not.toContain('upload');
+        // 内部テストの照合で止まる行は、更新も commit も呼ばない。commit のエラーの行は、commit を1回だけ呼び、指定を付け替えて再送しない
+        expect(routes.filter((n) => n === 'tracks.update' || n === 'commit')).toEqual(reached);
+        if (reached.length) {
+            expect(new URL(x.call('commit').url).searchParams.getAll('changesInReviewBehavior')).toEqual(['ERROR_IF_IN_REVIEW']);
+        }
+        failedHeading(x);
+    });
+
+    const inputs: Array<[string, string, Record<string, string>]> = [
+        ['main 以外の枝から（promote）', 'promote', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
+        ['main 以外の枝から（check）', 'check', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
+        ['PRODUCTION_VERSION_CODE が数字でない', 'promote', {PRODUCTION_VERSION_CODE: '1028; 1'}],
+        ['PRODUCTION_VERSION_CODE が空', 'promote', {PRODUCTION_VERSION_CODE: ''}],
+        ['ja が空白・改行だけ', 'promote', {RELEASE_NOTES_JA: '  \n\t \n'}],
+        ['ja が501文字', 'promote', {RELEASE_NOTES_JA: 'あ'.repeat(501)}],
+        ['en が501文字', 'promote', {RELEASE_NOTES_EN: 'e'.repeat(501)}],
+        ['aab_run_id と同時', 'promote', {AAB_RUN_ID: String(RUN.id)}],
+    ];
+
+    it.each(inputs)('5 入力で止まる（%s）→ 失敗し、外へ1回も呼ばない', (_n, cmd, env) => {
+        const x: World = promoteWorld({env});
+        mustFail(go(x, cmd));
+        expect(x.routes()).toEqual([]);
     });
 });
 
@@ -257,20 +433,24 @@ describe('実行の照合（resolve）', () => {
 describe('トークンを引数・出力に出さない', () => {
     const values = Object.values(TOKENS);
     const echo = (error: any) => ({...error, echo: values}); // 応答の本文をそのまま出すと、ここで見つかる
-    const flows: Array<[string, Record<string, {status: number; body: any}>, string[], number, Array<keyof typeof TOKENS>]> = [
-        ['成功（resolve → upload）', {}, ['resolve', 'upload'], 9, ['github', 'request', 'id', 'sts', 'sa']],
-        ['手順3（STS）で失敗', {sts: {status: 400, body: echo({error: 'invalid_grant', error_description: 'rejected by the attribute condition'})}}, ['resolve', 'upload'], 3, ['github', 'request', 'id']],
-        ['手順6（アップロード）で失敗', {upload: {status: 403, body: echo({error: {code: 403, message: 'Version code 1007 has already been used.'}})}}, ['resolve', 'upload'], 8, ['github', 'request', 'id', 'sts', 'sa']],
+    const flows: Array<[string, Record<string, {status: number; body: any}>, string[], number, Array<keyof typeof TOKENS>, boolean]> = [
+        ['成功（resolve → upload）', {}, ['resolve', 'upload'], 9, ['github', 'request', 'id', 'sts', 'sa'], false],
+        ['手順3（STS）で失敗', {sts: {status: 400, body: echo({error: 'invalid_grant', error_description: 'rejected by the attribute condition'})}}, ['resolve', 'upload'], 3, ['github', 'request', 'id'], false],
+        ['手順6（アップロード）で失敗', {upload: {status: 403, body: echo({error: {code: 403, message: 'Version code 1007 has already been used.'}})}}, ['resolve', 'upload'], 8, ['github', 'request', 'id', 'sts', 'sa'], false],
+        ['成功（promote。GitHub へは呼ばない）', {}, ['promote'], 8, ['request', 'id', 'sts', 'sa'], true],
     ];
 
-    it.each(flows)('%s: curl・jq の引数、標準出力・標準エラー、Summary、出力ファイルに無い', (_n, res, cmds, count, used) => {
-        const x: World = world({res});
+    it.each(flows)('%s: curl・jq の引数、標準出力・標準エラー、Summary、出力ファイルに無い', (_n, res, cmds, count, used, promote) => {
+        const x: World = promote ? promoteWorld({res}) : world({res});
         const results = cmds.map((c) => x.run(c));
-        expect(results[0].rc).toBe(0);
+        if (results.length > 1) {
+            expect(results[0].rc).toBe(0);
+        }
+        const last = results[results.length - 1];
         if (Object.keys(res).length) {
-            mustFail(results[1]);
+            mustFail(last);
         } else {
-            mustPass(results[1]);
+            mustPass(last);
         }
         const calls = x.calls();
 
