@@ -53,10 +53,10 @@ GitHub Actions の **Weaver Android AAB**（`.github/workflows/weaver-android-aa
 
 ### ストアへの提出（K-281・K-292）
 
-提出用ビルドの内部テスト（Android）への投入から、審査への提出・結果の確認まで、GitHub Actions だけで行う。App Store Connect・Play Console の画面へのサインインは要らない。どのワークフローも `main` で手動起動する（作業用の枝から起動すると、最初に理由を出して止まる）。**入力を何も付けずに起動すると確認モード**（読み取りだけ。審査中でも動かせる）。
+提出用ビルドの内部テスト（Android）への投入から、審査への提出・結果の確認まで、GitHub Actions だけで行う。App Store Connect・Play Console の画面へのサインインは要らない。どれも `main` で手動起動する。`Weaver iOS Submit` と `Weaver Android Play` は、**入力を何も付けずに起動すると確認モード**になる（読み取りだけ。審査中でも動かせる）。提出・昇格・確認モードは、`main` 以外から起動すると、最初に理由を出して止まる。
 
 流れ:
-1. 提出用ビルド: iOS は `Weaver iOS TestFlight Deploy` を `for_submission` と `upload_to_testflight` をオンにして起動する。Android は `Weaver Android AAB` を `for_submission` で起動し、続けて `Weaver Android Play` の `aab_run_id` で内部テストへ投入する。
+1. 提出用ビルド: iOS は `Weaver iOS TestFlight Deploy` を `for_submission` と `upload_to_testflight` をオンにして起動する。Android は `Weaver Android AAB` を `for_submission` で起動し、続けて `Weaver Android Play` の `aab_run_id` で内部テストへ投入する（`Weaver Android AAB` の入力 `upload_to_play` は使わない。指定すると失敗する）。
 2. 提出: iOS は `Weaver iOS Submit`、Android は `Weaver Android Play` の `production_version_code`。どちらも、審査へ送り、承認後は自動で公開される。
 3. 審査待ちの間は、両方の確認モードで状態（審査中・公開・却下・手動の公開待ち）を見る。
 
@@ -71,8 +71,7 @@ GitHub Actions の **Weaver Android AAB**（`.github/workflows/weaver-android-aa
 | `release_notes_ja` | 更新内容（日本語）。提出のとき必須・500文字まで。空白・改行だけは空と同じ扱い |
 | `release_notes_en` | 更新内容（英語）。500文字まで。App Store に英語の掲載があるときは必須 |
 
-- 先に、読むだけの照合をすべて済ませる。1つでも外れたら、書き込み0回で止まる: ①その実行が `main` で成功した手動起動で、ステップ `Summary (submission build)` と `Upload to TestFlight` がどちらも成功（成果物は14日で消えるので使わない）②その番号のビルドが1件だけあり、版が `version` と一致・処理が終わっている・期限切れでない ③版の状態（別の版が審査中・未終了なら止まる。依頼の版が提出済みで同じビルドなら、何も書かずに成功）④掲載言語が ja と en だけで、英語があるなら `release_notes_en` が入っている ⑤未送信の下書きの提出が、0件か、1件で中身が空かこの版だけ。
-- 書き込みは、版の作成（無いときだけ）→ 承認後に自動公開の指定とビルドの紐づけ → 更新内容（言語ごと）→ 審査用アカウントが空でないことの確認 → 提出の下書きに版を入れる → 審査へ送信、の順。
+- 先に読むだけの照合を済ませ、1つでも外れたら何も書かずに止まる。同じビルドが提出済みなら、何も書かずに成功で終わる。照合の条件と書き込みの順は、スクリプトの冒頭とコメントを見る。
 - **途中で失敗したとき**: 版と下書きが「未送信」で残る（公開中の版には影響しない。下書きは API で消せない）。原因を直して**同じ入力で再実行**する（残ったものを使い、二重に作らない）。
 - 作り直したビルドを出したくなったとき: `APP_VERSION` を変えずにビルドし直し、新しい実行番号で起動する（ビルドが入れ替わる）。版を上げると、前の版が審査待ちのままなので止まる。
 - 審査で却下されたとき: 確認モードに状態が出る。理由の全文・返信と、iOS の再提出は App Store Connect の画面で行う（サインインが要る）。
@@ -84,11 +83,11 @@ GitHub Actions の **Weaver Android AAB**（`.github/workflows/weaver-android-aa
 |---|---|
 | `aab_run_id` | `for_submission` で作った `Weaver Android AAB` の実行の番号（実行の URL の末尾の数字。一覧の `#番号` ではない）。指定すると**内部テストへ投入**する |
 | `production_version_code` | 内部テストにある版の versionCode（数字だけ）。指定すると**製品版へ昇格して審査へ送る**（AAB は再アップロードしない）。`aab_run_id` と同時なら止まる |
-| `release_notes_ja` | 更新内容（日本語）。投入・昇格のときは必須・500文字まで。空白・改行だけは空と同じ扱い |
+| `release_notes_ja` | 更新内容（日本語）。投入・昇格のときは必須・500文字まで。昇格では、空白・改行だけは空と同じ扱い |
 | `release_notes_en` | 更新内容（英語）。任意・500文字まで |
 
 - **両方とも空なら確認モード**: edit を開かず、製品版と内部テストのリリースごとに versionCode と審査の状態を出す（何も変えない。審査中でも動かせる）。
-- 昇格（`production_version_code`）の順: 入力の検査 → 製品版の状態を読む → 内部テストで配布中の版がその versionCode と一致することを確かめる → 製品版にその versionCode だけを割り当てる → commit（審査中の変更があればエラーにする指定つき）。製品版の状態が次のときは動きが変わる: その versionCode が審査中・公開済みなら何も書かずに成功（提出済み）／その versionCode が別の状態なら止まる／別の版が公開済み・却下だけなら進む（却下の後に、直した版を出せる）／別の版が審査中・未送信・手動の公開待ち・下書きなら止まる。
+- 昇格は、内部テストで配布中の版だけを対象にする。製品版に審査中・未送信の別の版があるときは、何も変えずに止まる。その版が提出済みなら、何も変えずに成功で終わる。却下された後は、直した新しい版を出せる。条件と順はスクリプトを見る。
 - 投入できるのは、`main` で成功した提出用ビルドの、最新の試行の成果物だけ（保存は14日）。versionCode の番号は `1000 + run_number` で、版名は 2.45.0 のまま固定のため、Android の版は versionCode だけで区別する。
 - 失敗したら、原因を直して**このワークフローを再実行**する。commit の前の失敗は edit を捨てるので Play は変わらない。commit の応答を受け取れないと失敗と表示されるので、確認モードで状態を見る。
 - Google 側の設定で要る値は、GitHub の Variables の `PLAY_WIF_PROVIDER`（Workload Identity のプロバイダのリソース名）と `PLAY_SERVICE_ACCOUNT`（サービスアカウントのメール）の2つだけ。鍵のファイルと Secrets は使わない。
