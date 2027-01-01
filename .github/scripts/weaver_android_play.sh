@@ -1,18 +1,24 @@
 #!/usr/bin/env bash
-# Weaver Android: put the submission AAB on the Google Play internal testing track (K-281).
+# Weaver Android: put the submission AAB on the Google Play internal testing track (K-281),
+# and promote a version that is on it to production and send it to review (K-292).
 #
-# Usage: weaver_android_play.sh resolve | check | upload
+# Usage: weaver_android_play.sh resolve | check | upload | promote
 #   resolve  verify that AAB_RUN_ID is a successful main run of weaver-android-aab.yml,
 #            then write artifact= and head_sha= to GITHUB_OUTPUT
-#   check    sign in, open an edit, list the tracks, discard the edit (changes nothing in Play)
+#   check    sign in and list the releases of the production and internal tracks (read only, no edit is opened).
+#            Must run from main
 #   upload   sign in, upload the one .aab in $RUNNER_TEMP/in, release it on the internal testing track, commit
+#   promote  sign in, check that PRODUCTION_VERSION_CODE is the version on internal testing, release that one
+#            versionCode on production with the release notes, commit (Play sends it to review). Must run from main.
+#            No AAB is uploaded. Stops without any change when production has a release that is not
+#            published or rejected, and returns success when the version is already in review or published
 # Exit code: 0 = success / 1 = failure / 2 = usage error
 #
 # Rules:
 #   - No token is ever put on a command line, printed or written to the summary. Headers and bodies that
 #     carry a token go through files (-H @file, --data-binary @file). Never add tracing to this script or to curl.
 #   - On failure only the HTTP status and the error message of the response are printed, not the response.
-#   - The track and the commit behaviour are constants. No input or environment variable changes them.
+#   - The tracks and the commit behaviour are constants. No input or environment variable changes them.
 #   - No automatic retry. Any failure before the commit discards the edit, so Play stays unchanged.
 
 set +x
@@ -20,6 +26,8 @@ set -euo pipefail
 umask 077
 
 readonly TRACK='internal' # internal testing
+readonly PROD_TRACK='production'
+readonly STATE_PREFIX='RELEASE_LIFECYCLE_STATE_'
 readonly AAB_WORKFLOW='.github/workflows/weaver-android-aab.yml'
 readonly PLAY_APP='androidpublisher/v3/applications/com.metarchitect.Weaver'
 readonly PLAY_API="https://androidpublisher.googleapis.com/$PLAY_APP"
@@ -34,6 +42,8 @@ VERSION=''
 VERSION_CODE=''
 AAB_SHA256=''
 WARNING=''
+ALREADY=''
+RELEASE_LINES=''
 
 die() {
     printf 'weaver_android_play: %s\n' "$*" >&2
@@ -41,7 +51,7 @@ die() {
 }
 
 usage() {
-    echo 'usage: weaver_android_play.sh resolve|check|upload' >&2
+    echo 'usage: weaver_android_play.sh resolve|check|upload|promote' >&2
     exit 2
 }
 
@@ -195,6 +205,96 @@ upload_and_release() {
     COMMITTED=1
 }
 
+# ---------------------------------------------------------------- check (read only) and promote (K-292)
+# Runs before any call to Google. upload is not checked here: Google's own condition already refuses it outside main.
+require_main() {
+    [ "${GITHUB_REF:-}" = 'refs/heads/main' ] || die 'this mode runs from main only (GITHUB_REF is not refs/heads/main)'
+}
+
+# The releases of a track and their review state. No edit is opened, so this can run while a version is in review.
+read_releases() {
+    request "tracks.$1.releases" "$2" -H "@$WORK/play.hdr" "$PLAY_API/tracks/$1/releases"
+}
+
+# One line per release: "- <track>: <versionCodes> <state>". Only digits and state names reach the output.
+release_lines() {
+    jq -r --arg t "$1" '.releases[]? | "- \($t): \([.activeArtifacts[]?.versionCode | select(type == "number" or type == "string") | tostring] | join(",")) \(.releaseLifecycleState // "unknown")"' "$2" | tr -cd '0-9A-Za-z_:,\n -'
+}
+
+show_releases() {
+    local t lines
+    for t in "$PROD_TRACK" "$TRACK"; do
+        read_releases "$t" "$WORK/rel-$t.json"
+        lines=$(release_lines "$t" "$WORK/rel-$t.json") || die "tracks.$t.releases: unreadable response"
+        if [ -n "$lines" ]; then
+            printf '%s\n' "$lines"
+            RELEASE_LINES+="$lines"$'\n'
+        else
+            printf -- '- %s: no releases\n' "$t"
+        fi
+    done
+}
+
+check_promote_input() {
+    [[ "${PRODUCTION_VERSION_CODE:-}" =~ ^[1-9][0-9]{0,9}$ ]] || die 'production_version_code must be the versionCode (digits only)'
+    VERSION_CODE=$PRODUCTION_VERSION_CODE
+    [ -z "${AAB_RUN_ID:-}" ] || die 'aab_run_id and production_version_code cannot be used together'
+    # jq counts characters regardless of the locale of the runner. Only spaces and line breaks count as empty.
+    [ "$(jq -rn --arg t "${RELEASE_NOTES_JA:-}" '($t | gsub("[\\s\u3000]"; "") | length) > 0 and ($t | length) <= 500')" = 'true' ] || die 'release_notes_ja is required (1 to 500 characters, not only spaces)'
+    [ "$(jq -rn --arg t "${RELEASE_NOTES_EN:-}" '($t | length) <= 500')" = 'true' ] || die 'release_notes_en is too long (500 characters at most)'
+}
+
+# "proceed", "submitted <state>" or "blocked <reason>", from the releases of the production track.
+production_verdict() {
+    jq -r --arg code "$PRODUCTION_VERSION_CODE" --arg p "$STATE_PREFIX" '
+        [.releases[]? | {codes: [.activeArtifacts[]?.versionCode | tostring], state: (.releaseLifecycleState // "unknown")}] as $all
+        | ($all | map(select(any(.codes[]; . == $code)))) as $mine
+        | ($mine | map(select(.state == $p + "IN_REVIEW" or .state == $p + "PUBLISHED"))) as $done
+        | ($all | map(select(.state != $p + "PUBLISHED" and .state != $p + "NOT_APPROVED"))) as $busy
+        | if ($done | length) > 0 then "submitted " + $done[0].state
+          elif ($mine | length) > 0 then "blocked: this versionCode is already on production (" + $mine[0].state + ")"
+          elif ($busy | length) > 0 then "blocked: another release is on production (" + $busy[0].state + "). Run again after it is finished"
+          else "proceed" end' "$1" | tr -cd '0-9A-Za-z_:,.() \n'
+}
+
+promote() {
+    local verdict
+    check_promote_input
+    check_settings
+    sign_in
+
+    read_releases "$PROD_TRACK" "$WORK/rel-$PROD_TRACK.json"
+    verdict=$(production_verdict "$WORK/rel-$PROD_TRACK.json") || die 'production releases: unreadable response'
+    case "$verdict" in
+        proceed) ;;
+        'submitted '*)
+            ALREADY=${verdict#submitted }
+            printf 'already submitted: %s\n' "$ALREADY"
+            return 0
+            ;;
+        'blocked: '*) die "${verdict#blocked: }" ;;
+        *) die 'production releases: no verdict' ;;
+    esac
+
+    open_edit
+    [ "$(jq -r --arg t "$TRACK" --arg c "$PRODUCTION_VERSION_CODE" 'any(.tracks[]?; .track == $t and any(.releases[]?; .status == "completed" and any(.versionCodes[]?; tostring == $c)))' "$WORK/tracks.json")" = 'true' ] \
+        || die "versionCode $PRODUCTION_VERSION_CODE is not the completed release of internal testing, nothing was changed"
+
+    jq -n --arg track "$PROD_TRACK" --arg code "$PRODUCTION_VERSION_CODE" --arg ja "$RELEASE_NOTES_JA" --arg en "${RELEASE_NOTES_EN:-}" '{
+        track: $track,
+        releases: [{
+            versionCodes: [$code],
+            status: "completed",
+            releaseNotes: ([{language: "ja-JP", text: $ja}] + (if ($en | gsub("[\\s\u3000]"; "") | length) == 0 then [] else [{language: "en-US", text: $en}] end))
+        }]
+    }' > "$WORK/release.json"
+    request 'edits.tracks.update' "$WORK/update.json" -X PUT -H "@$WORK/play.hdr" -H 'Content-Type: application/json' --data-binary "@$WORK/release.json" "$PLAY_API/edits/$EDIT_ID/tracks/$PROD_TRACK"
+
+    # Same as upload: stop instead of cancelling a review in progress. The error leaves the edit to cleanup().
+    request 'edits.commit' "$WORK/commit.json" --max-time 600 -X POST -H "@$WORK/play.hdr" -H 'Content-Type: application/json' --data-binary '' "$PLAY_API/edits/$EDIT_ID:commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW"
+    COMMITTED=1
+}
+
 # ---------------------------------------------------------------- cleanup
 write_summary() {
     local result='failed'
@@ -210,7 +310,18 @@ write_summary() {
             echo "- sha256: ${AAB_SHA256:-unknown}"
             echo "- track: $TRACK (internal testing)"
             if [ "$COMMITTED" = 1 ]; then echo '- Play: committed'; else echo '- Play: no commit confirmed'; fi
+        elif [ "$MODE" = 'promote' ]; then
+            echo "- versionCode: ${VERSION_CODE:-unknown}"
+            echo "- track: $PROD_TRACK"
+            if [ -n "$ALREADY" ]; then
+                echo "- already submitted: $ALREADY"
+            elif [ "$COMMITTED" = 1 ]; then
+                echo '- Play: committed'
+            else
+                echo '- Play: no commit confirmed'
+            fi
         else
+            printf '%s' "$RELEASE_LINES"
             echo '- Play: nothing changed (check only)'
         fi
         if [ -n "$WARNING" ]; then echo "- $WARNING"; fi
@@ -232,7 +343,7 @@ cleanup() {
 # ---------------------------------------------------------------- main
 [ "$#" -eq 1 ] || usage
 case "$1" in
-    resolve | check | upload) MODE=$1 ;;
+    resolve | check | upload | promote) MODE=$1 ;;
     *) usage ;;
 esac
 [ -n "${RUNNER_TEMP:-}" ] || die 'RUNNER_TEMP is not set'
@@ -244,9 +355,10 @@ case "$MODE" in
         resolve
         ;;
     check)
+        require_main
         check_settings
         sign_in
-        open_edit
+        show_releases
         ;;
     upload)
         check_settings
@@ -254,5 +366,9 @@ case "$MODE" in
         sign_in
         open_edit
         upload_and_release
+        ;;
+    promote)
+        require_main
+        promote
         ;;
 esac

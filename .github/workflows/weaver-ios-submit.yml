@@ -1,0 +1,68 @@
+name: Weaver iOS Submit
+
+# K-292: send a TestFlight build to App Store review, without signing in to App Store Connect.
+# It takes a finished "Weaver iOS TestFlight Deploy" run (a submission build uploaded to TestFlight), creates or
+# reuses the App Store version, attaches that build, writes the release notes and sends it to review. After the
+# approval Apple releases it automatically. It does not build or sign anything and does not need a Mac.
+# No build_run_id: read only, shows the state of every App Store version.
+# Both modes run from main only. Everything that can be checked by reading is checked before the first write.
+# The App Store Connect key is the secret of the environment appstore-submit if it has one, else the repository secret
+# (the same key that uploads to TestFlight).
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: 'Run ID (end of the run URL) of the Weaver iOS TestFlight Deploy submission build. Empty: read only, shows the state of the versions, changes nothing'
+        type: string
+        default: ''
+      version:
+        description: 'App Store version to send (digits and dots, example 2.45.10). Required when build_run_id is set'
+        type: string
+        default: ''
+      release_notes_ja:
+        description: 'Release notes, ja (required when build_run_id is set, up to 500 characters)'
+        type: string
+        default: ''
+      release_notes_en:
+        description: 'Release notes, en (up to 500 characters. Required when the App Store listing has English)'
+        type: string
+        default: ''
+
+permissions: {}
+
+# One submission at a time. Never cancel a run that is writing to App Store Connect.
+concurrency:
+  group: weaver-ios-submit
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    name: ${{ inputs.build_run_id == '' && 'Show App Store versions (changes nothing)' || 'Send to App Store review' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: appstore-submit
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout (sparse)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          sparse-checkout: |
+            /.github
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: App Store (check or submit)
+        env:
+          SUBMIT_MODE: ${{ inputs.build_run_id == '' && 'check' || 'submit' }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          VERSION: ${{ inputs.version }}
+          RELEASE_NOTES_JA: ${{ inputs.release_notes_ja }}
+          RELEASE_NOTES_EN: ${{ inputs.release_notes_en }}
+          GITHUB_TOKEN: ${{ github.token }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+        run: bash .github/scripts/weaver_ios_submit.sh "$SUBMIT_MODE"

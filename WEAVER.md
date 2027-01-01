@@ -51,24 +51,58 @@ GitHub Actions の **Weaver Android AAB**（`.github/workflows/weaver-android-aa
 - 失敗したら**全ジョブを再実行**（Re-run all jobs）する。失敗したジョブだけの再実行は、成果物の名前（`run_attempt` を含む）が合わず失敗する（設計どおり）。
 - 上流の更新を取り込むときは、下の「変更したファイル一覧」の Android の行（`build.gradle`・`AndroidManifest.xml`・`network_security_config.xml`・`strings.xml`・`google-services.json`）を見直す。
 
-### Google Play への投入（内部テストまで）
+### ストアへの提出（K-281・K-292）
 
-提出用の AAB は、GitHub Actions の **Weaver Android Play**（`.github/workflows/weaver-android-play.yml`。K-281）を `main` で手動起動して、Play の**内部テスト**に入れる。CI がするのはここまでで、製品版への追加と審査への送信は Play Console で内容を確かめてから行う。`Weaver Android AAB` の入力 `upload_to_play` は予約のまま使わない（指定すると失敗する）。
+提出用ビルドの内部テスト（Android）への投入から、審査への提出・結果の確認まで、GitHub Actions だけで行う。App Store Connect・Play Console の画面へのサインインは要らない。どのワークフローも `main` で手動起動する（作業用の枝から起動すると、最初に理由を出して止まる）。**入力を何も付けずに起動すると確認モード**（読み取りだけ。審査中でも動かせる）。
+
+流れ:
+1. 提出用ビルド: iOS は `Weaver iOS TestFlight Deploy` を `for_submission` と `upload_to_testflight` をオンにして起動する。Android は `Weaver Android AAB` を `for_submission` で起動し、続けて `Weaver Android Play` の `aab_run_id` で内部テストへ投入する。
+2. 提出: iOS は `Weaver iOS Submit`、Android は `Weaver Android Play` の `production_version_code`。どちらも、審査へ送り、承認後は自動で公開される。
+3. 審査待ちの間は、両方の確認モードで状態（審査中・公開・却下・手動の公開待ち）を見る。
+
+**ログは誰でも見られる**（公開リポジトリ）。版・ビルド番号・versionCode・コミット・実行番号・状態名・掲載言語・ストアのエラー文・更新内容（入力。公開してよい文だけを書く）は出す。鍵・トークン・審査用アカウント・連絡先・審査メモは出さず、API の応答もそのまま出さない。
+
+#### iOS: `Weaver iOS Submit`（`.github/workflows/weaver-ios-submit.yml`・`.github/scripts/weaver_ios_submit.sh`）
 
 | 入力 | 中身 |
 |---|---|
-| `aab_run_id` | `for_submission` で作った `Weaver Android AAB` の実行の番号（実行の URL の末尾の数字。一覧の `#番号` ではない）。**空なら確認モード**（認証・権限・トラック名を確かめるだけで、何も変えない） |
-| `release_notes_ja` | 更新内容（日本語）。投入のときは必須・500文字まで |
+| `build_run_id` | 提出用ビルド（`Weaver iOS TestFlight Deploy`）の実行の番号（実行の URL の末尾の数字）。**空なら確認モード**（版ごとの状態と掲載言語を出す） |
+| `version` | 依頼された版（例 `2.45.10`）。数字とドットだけ。提出のとき必須 |
+| `release_notes_ja` | 更新内容（日本語）。提出のとき必須・500文字まで。空白・改行だけは空と同じ扱い |
+| `release_notes_en` | 更新内容（英語）。500文字まで。App Store に英語の掲載があるときは必須 |
+
+- 先に、読むだけの照合をすべて済ませる。1つでも外れたら、書き込み0回で止まる: ①その実行が `main` で成功した手動起動で、ステップ `Summary (submission build)` と `Upload to TestFlight` がどちらも成功（成果物は14日で消えるので使わない）②その番号のビルドが1件だけあり、版が `version` と一致・処理が終わっている・期限切れでない ③版の状態（別の版が審査中・未終了なら止まる。依頼の版が提出済みで同じビルドなら、何も書かずに成功）④掲載言語が ja と en だけで、英語があるなら `release_notes_en` が入っている ⑤未送信の下書きの提出が、0件か、1件で中身が空かこの版だけ。
+- 書き込みは、版の作成（無いときだけ）→ 承認後に自動公開の指定とビルドの紐づけ → 更新内容（言語ごと）→ 審査用アカウントが空でないことの確認 → 提出の下書きに版を入れる → 審査へ送信、の順。
+- **途中で失敗したとき**: 版と下書きが「未送信」で残る（公開中の版には影響しない。下書きは API で消せない）。原因を直して**同じ入力で再実行**する（残ったものを使い、二重に作らない）。
+- 作り直したビルドを出したくなったとき: `APP_VERSION` を変えずにビルドし直し、新しい実行番号で起動する（ビルドが入れ替わる）。版を上げると、前の版が審査待ちのままなので止まる。
+- 審査で却下されたとき: 確認モードに状態が出る。理由の全文・返信と、iOS の再提出は App Store Connect の画面で行う（サインインが要る）。
+- 新しい規約・申告が増えたときは、API がエラーを返して止まる（エラー文がログに出る）。同意・申告は API ではできず、そのときだけ画面のサインインが要る。
+
+#### Android: `Weaver Android Play`（`.github/workflows/weaver-android-play.yml`・`.github/scripts/weaver_android_play.sh`。K-281・K-292）
+
+| 入力 | 中身 |
+|---|---|
+| `aab_run_id` | `for_submission` で作った `Weaver Android AAB` の実行の番号（実行の URL の末尾の数字。一覧の `#番号` ではない）。指定すると**内部テストへ投入**する |
+| `production_version_code` | 内部テストにある版の versionCode（数字だけ）。指定すると**製品版へ昇格して審査へ送る**（AAB は再アップロードしない）。`aab_run_id` と同時なら止まる |
+| `release_notes_ja` | 更新内容（日本語）。投入・昇格のときは必須・500文字まで。空白・改行だけは空と同じ扱い |
 | `release_notes_en` | 更新内容（英語）。任意・500文字まで |
 
-- **起動する前に**、Play Console の「公開の概要」で、審査へ送っていない変更と審査中の変更が0件であることを確かめる（投入の確定が、ほかの変更も一緒に送るおそれがある）。
-- 投入できるのは、`main` で成功した提出用ビルドの、最新の試行の成果物だけ（保存は14日）。
-- 失敗したら、原因を直して**このワークフローを再実行**する（ビルドのやり直しは要らない）。同じ versionCode が Play にあると拒否される。確定の後で応答を受け取れないと失敗と表示されるので、Play Console の内部テストで版を確かめる。直らないときは、成果物を落として手で入れる。
+- **両方とも空なら確認モード**: edit を開かず、製品版と内部テストのリリースごとに versionCode と審査の状態を出す（何も変えない。審査中でも動かせる）。
+- 昇格（`production_version_code`）の順: 入力の検査 → 製品版の状態を読む → 内部テストで配布中の版がその versionCode と一致することを確かめる → 製品版にその versionCode だけを割り当てる → commit（審査中の変更があればエラーにする指定つき）。製品版の状態が次のときは動きが変わる: その versionCode が審査中・公開済みなら何も書かずに成功（提出済み）／その versionCode が別の状態なら止まる／別の版が公開済み・却下だけなら進む（却下の後に、直した版を出せる）／別の版が審査中・未送信・手動の公開待ち・下書きなら止まる。
+- 投入できるのは、`main` で成功した提出用ビルドの、最新の試行の成果物だけ（保存は14日）。versionCode の番号は `1000 + run_number` で、版名は 2.45.0 のまま固定のため、Android の版は versionCode だけで区別する。
+- 失敗したら、原因を直して**このワークフローを再実行**する。commit の前の失敗は edit を捨てるので Play は変わらない。commit の応答を受け取れないと失敗と表示されるので、確認モードで状態を見る。
 - Google 側の設定で要る値は、GitHub の Variables の `PLAY_WIF_PROVIDER`（Workload Identity のプロバイダのリソース名）と `PLAY_SERVICE_ACCOUNT`（サービスアカウントのメール）の2つだけ。鍵のファイルと Secrets は使わない。
 - ワークフローのファイル名を変えるときは、Google 側の属性条件（このファイル名と `main` を指定している）も直す。
-- 投入専用の Google Cloud プロジェクトには、このサービスアカウントと Workload Identity のプール以外を足さない（別の主体・鍵・メンバーを足すと、借りられる経路ができる）。
-- Play の権限は内部テストだけに絞れず、公開テスト・クローズドテストにも届く。これらのテストは開始しないままにする。内部テスト以外のテスト版にリリースがあると、実行の Summary に警告が出る。
-- 権限を止めるときは、Play Console の「ユーザーと権限」でサービスアカウントを外す。
+- 提出専用の Google Cloud プロジェクトには、このサービスアカウントと Workload Identity のプール以外を足さない（別の主体・鍵・メンバーを足すと、借りられる経路ができる）。
+- Play の権限は内部テストだけに絞れず、公開テスト・クローズドテストにも届く。これらのテストは開始しないままにする。内部テスト以外のテスト版にリリースがあると、投入・昇格の実行の Summary に警告が出る。
+
+#### 権限と、残るリスク
+
+- 必要な権限: ① Play Console の「ユーザーと権限」で、サービスアカウントに「製品版としてのリリース、デバイスの除外、Play アプリ署名の使用」があること ② App Store Connect の API キーの役割が App Manager か Admin であること。足りないときは、App Manager のキーを環境 `appstore-submit` の Secrets `APPSTORE_PRIVATE_KEY`・`APPSTORE_KEY_ID` に入れる（同じ名前があれば、環境の値が優先される）。
+- Play の画面に残った未送信の変更のうち、API で見えないもの（掲載文など）は、昇格の commit で一緒に審査へ送られうる。画面で保存した変更は、その場で送るか捨てる。
+- 提出の取り消しは画面（サインインが要る）で行う。
+- 権限を止めるとき: Play Console の「ユーザーと権限」でサービスアカウントの上記の権限を外す。新しい App Store Connect のキーを作った場合は、App Store Connect で取り消す。
+- 仕組みを戻すとき: このコミットを revert する（状態を持たない）。公開された後は戻せないので、番号を上げた版を出す。
 
 ## カスタマイズ予定（Phase 5）
 
@@ -154,4 +188,4 @@ Mattermost Mobile（Apache License 2.0）を基に、Weaver 向けに変更し�
 
 `.gitattributes` には、Android のワークフロー・データファイルを LF に固定する行も追加した（K-79）。
 
-新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/weaver/login/`（アプリの WebView で行うログイン。K-283）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`app/routes/(authenticated)/weaver_embed.tsx`、`app/routes/(authenticated)/(home)/weaver_work.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。K-279（アプリ内の埋め込み）は、`package.json` に依存1件（`react-native-webview` 14.0.1）を足した。実装は `app/weaver/embed/`（`ios/`・`Podfile.lock` は変えない）。
+新規: `app/weaver/`（Weaver 固有の定数・文言・画像・部品・画面・テスト）、`app/weaver/login/`（アプリの WebView で行うログイン。K-283）、`app/routes/(modals)/(settings)/account_deletion.tsx`、`app/routes/(modals)/image_edit.tsx`、`app/routes/(authenticated)/weaver_embed.tsx`、`app/routes/(authenticated)/(home)/weaver_work.tsx`、`assets/base/images/Weaver_Logo*.png`・`Icon_Weaver*.png`、`.github/scripts/weaver_release_guard.sh`、`.github/workflows/weaver-android-aab.yml`・`weaver-android-smoke-trial.yml`、`.github/actions/weaver-prepare-js/`、`.github/scripts/weaver_android_*.sh`、`.github/workflows/weaver-ios-submit.yml`・`.github/scripts/weaver_ios_submit.sh`（K-292）、`.github/android_*`。K-275（画像を添付する前の編集）は、`package.json` に依存1件（`react-native-view-shot` 6.4.1）を足した。描画は `app/weaver/image_edit/` の自前の実装（`ios/`・`Podfile.lock` は変えない）。K-279（アプリ内の埋め込み）は、`package.json` に依存1件（`react-native-webview` 14.0.1）を足した。実装は `app/weaver/embed/`（`ios/`・`Podfile.lock` は変えない）。
