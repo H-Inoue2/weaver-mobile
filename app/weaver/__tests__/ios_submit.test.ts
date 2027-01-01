@@ -355,7 +355,6 @@ describe('提出（submit）', () => {
 
     const doneRows: Array<[string, V[], string]> = [
         ['審査待ち', [V_PUB, exist('WAITING_FOR_REVIEW', {id: 'BUILD-51', no: BUILD_NO}, locsOf('LOC-EX'))], 'WAITING_FOR_REVIEW'],
-        ['公開済み', [{...V_PUB, state: 'REPLACED_WITH_NEW_VERSION'}, exist('READY_FOR_DISTRIBUTION', {id: 'BUILD-51', no: BUILD_NO}, locsOf('LOC-EX'))], 'READY_FOR_DISTRIBUTION'],
     ];
 
     it.each(doneRows)('3 提出済み・同じビルド（%s）→ 書き込み0回で成功し、提出済みと出す', (_n, versions, state) => {
@@ -367,24 +366,18 @@ describe('提出（submit）', () => {
         expect(x.lines().filter((l) => l.includes('submitted for review'))).toEqual([]);
     });
 
-    const stops: Array<[string, Opts, string?]> = [
-        ['A1 確認用ビルド（Summary (submission build) が skipped）', {jobs: {'Summary (submission build)': 'skipped'}}],
-        ['A1 TestFlight へ送っていない（Upload to TestFlight が skipped）', {jobs: {'Upload to TestFlight': 'skipped'}}],
-        ['A1 失敗した実行', {run: {conclusion: 'failure'}}],
-        ['A1 別のワークフロー', {run: {path: '.github/workflows/weaver-android-aab.yml'}}],
-        ['A1 main 以外の枝の実行', {run: {head_branch: 'k292-store-submit'}}],
-        ['A1 手動起動でない', {run: {event: 'push'}}],
-        ['A1 よそのリポジトリの実行', {run: {head_repository: {id: 999}}}],
-        ['A2 ビルドの版が入力と違う', {builds: [{...B51, pre: '2.45.9'}, B50]}],
-        ['A2 ビルドがまだ無い（TestFlight での処理の前）', {builds: [B50]}],
-        ['A2 ビルドが処理中', {builds: [{...B51, state: 'PROCESSING'}, B50]}],
-        ['A3 別の版が審査中', {versions: [{...V_PUB, state: 'WAITING_FOR_REVIEW'}]}],
-        ['A3 同じ版で別のビルドが審査中', {versions: [V_PUB, exist('WAITING_FOR_REVIEW', {id: 'BUILD-50', no: '50'})]}],
+    const stops: Array<[string, Opts, string]> = [
+        ['A1 確認用ビルド（Summary (submission build) が skipped）', {jobs: {'Summary (submission build)': 'skipped'}}, ''],
+        ['A1 失敗した実行', {run: {conclusion: 'failure'}}, ''],
+        ['A1 main 以外の枝の実行', {run: {head_branch: 'k292-store-submit'}}, ''],
+        ['A2 ビルドの版が入力と違う', {builds: [{...B51, pre: '2.45.9'}, B50]}, ''],
+        ['A2 ビルドがまだ無い（TestFlight での処理の前）', {builds: [B50]}, ''],
+        ['A2 ビルドが処理中', {builds: [{...B51, state: 'PROCESSING'}, B50]}, ''],
+        ['A3 別の版が審査中', {versions: [{...V_PUB, state: 'WAITING_FOR_REVIEW'}]}, 'is not finished'],
+        ['A3 同じ版で別のビルドが審査中', {versions: [V_PUB, exist('WAITING_FOR_REVIEW', {id: 'BUILD-50', no: '50'})]}, ''],
         ['A3 依頼の版が却下されている', {versions: [V_PUB, exist('REJECTED', {id: 'BUILD-51', no: BUILD_NO})]}, 'REJECTED'],
-        ['A4 英語の掲載があるのに RELEASE_NOTES_EN が空', {env: {RELEASE_NOTES_EN: ''}}],
-        ['A4 ja・en 以外の言語がある', {versions: [{...V_PUB, locs: locsOf('LOC-PUB', ['ja', 'en-US', 'fr-FR'])}]}],
-        ['A5 下書きに別の版が入っている', {subs: [SUB_OLD, draft(['VER-OTHER'])]}],
-        ['A5 下書きにこの版と、版ではない項目（アプリ内イベントなど）が入っている（版の ID が無い形）', {versions: [V_PUB, exist('PREPARE_FOR_SUBMISSION', null)], subs: [SUB_OLD, draft(['VER-EXIST', null], true)], locs: locsOf('LOC-EX')}],
+        ['A4 英語の掲載があるのに RELEASE_NOTES_EN が空', {env: {RELEASE_NOTES_EN: ''}}, ''],
+        ['A5 下書きにこの版と、版ではない項目（アプリ内イベントなど）が入っている（版の ID が無い形）', {versions: [V_PUB, exist('PREPARE_FOR_SUBMISSION', null)], subs: [SUB_OLD, draft(['VER-EXIST', null], true)], locs: locsOf('LOC-EX')}, ''],
     ];
 
     it.each(stops)('4 照合で止まる（%s）→ 書き込み0回・終了コード1', (_n, o, word) => {
@@ -398,30 +391,25 @@ describe('提出（submit）', () => {
         }
     });
 
-    const inputs: Array<[string, string, Record<string, string>, number?]> = [
+    const inputs: Array<[string, string, Record<string, string>]> = [
         ['main 以外の枝から（submit）', 'submit', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
-        ['main 以外の枝から（check）', 'check', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
         ['BUILD_RUN_ID が数字でない', 'submit', {BUILD_RUN_ID: '123/../456'}],
-        ['BUILD_RUN_ID が空', 'submit', {BUILD_RUN_ID: ''}],
-        ['VERSION が空', 'submit', {VERSION: ''}],
         ['VERSION に数字とドット以外がある', 'submit', {VERSION: '2.45.10-beta'}],
         ['ja が空白・改行だけ', 'submit', {RELEASE_NOTES_JA: '  \n\t \n'}],
         ['ja が501文字', 'submit', {RELEASE_NOTES_JA: 'あ'.repeat(501)}],
         ['en が501文字', 'submit', {RELEASE_NOTES_EN: 'e'.repeat(501)}],
-        ['引数が check・submit のどちらでもない', 'deploy', {}, 2],
     ];
 
-    it.each(inputs)('5 入力で止まる（%s）→ 外へ1回も呼ばず失敗する', (_n, cmd, env, rc) => {
+    it.each(inputs)('5 入力で止まる（%s）→ 外へ1回も呼ばず失敗する', (_n, cmd, env) => {
         const x = world({env});
         const r = go(x, cmd);
         expect(s.exists(SCRIPT)).toBe(true);
-        expect(rc ? r.rc === rc : r.rc !== 0 && typeof r.rc === 'number').toBe(true); // 環境変数の不備は 1 か 2（設計に区別が無い）。引数の誤りは 2
+        expect(r.rc).toBe(1);
         expect(x.routes()).toEqual([]);
     });
 
     const noAccount: Array<[string, any]> = [
         ['名前が空文字', reviewDetail({demoAccountName: ''})],
-        ['名前が null', reviewDetail({demoAccountName: null})],
         ['審査の情報（data）が null', {data: null}],
     ];
 

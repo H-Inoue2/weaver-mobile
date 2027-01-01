@@ -166,7 +166,9 @@ describe('ソース変更（詳細設計 §2.2）', () => {
         const k139Ios = ['ios/NotificationService/NotificationService.swift', '.github/workflows/weaver-ios-testflight.yml'];
         // K-172（チャンネル未読バッジ）が正当に変える iOS ファイル1件（案件別の配列）
         const k172Ios = ['ios/Gekidou/Sources/Gekidou/Storage/Database+Mentions.swift'];
-        const forbidden = [...names].filter((n) => !k139Ios.includes(n) && !k172Ios.includes(n) && /^ios\/|weaver-ios-.*\.yml$|configure_manual_signing\.rb$|release_guard\.test\.ts$/.test(n) && !iosVersionBumpOnly(n));
+        // K-292（App Store 審査への提出）が新規に足す iOS 用のワークフロー1件
+        const k292Ios = ['.github/workflows/weaver-ios-submit.yml'];
+        const forbidden = [...names].filter((n) => !k139Ios.includes(n) && !k172Ios.includes(n) && !k292Ios.includes(n) && /^ios\/|weaver-ios-.*\.yml$|configure_manual_signing\.rb$|release_guard\.test\.ts$/.test(n) && !iosVersionBumpOnly(n));
         expect(forbidden).toEqual([]);
         const allowedPrefix = /^(android\/|\.github\/|app\/weaver\/)/;
         // K-114（押した時点のサーバーに固定）が正当に変える上流6ファイル。理由つきで名指し許可する（ディレクトリ単位では許可しない＝K-79の検出力を保つ。新しい上流変更は、ここへ足さない限り落ちる）

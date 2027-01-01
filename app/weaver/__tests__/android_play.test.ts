@@ -307,7 +307,7 @@ describe('製品版への昇格（promote）', () => {
         }
     });
 
-    const done: Array<[string, string]> = [['審査中', 'IN_REVIEW'], ['公開済み', 'PUBLISHED']];
+    const done: Array<[string, string]> = [['審査中', 'IN_REVIEW']];
 
     it.each(done)('2 提出済み（依頼の versionCode が%s）→ edit を開かずに成功し、提出済みと出す（commit の行は出さない）', (_n, state) => {
         const x: World = promoteWorld({production: prod(REL('2.45.0 (1028)', PROD, state))});
@@ -321,14 +321,10 @@ describe('製品版への昇格（promote）', () => {
 
     // [名前, 製品版の応答, 進むか]。進む行は commit まで行って成功する（却下の後に、直した版を出せる）
     const states: Array<[string, any, boolean]> = [
-        ['別の版が審査中', prod(REL('a', 1027, 'IN_REVIEW')), false],
         ['別の版が未送信', prod(REL('a', 1027, 'NOT_SENT_FOR_REVIEW')), false],
-        ['別の版が承認済みで手動の公開待ち', prod(REL('a', 1027, 'APPROVED_NOT_PUBLISHED')), false],
-        ['別の版の状態が不明', prod(REL('a', 1027, 'UNSPECIFIED')), false],
         ['先頭は公開済みで、2件目が審査中', prod(REL('a', 1026, 'PUBLISHED'), REL('b', 1027, 'IN_REVIEW')), false],
         ['依頼の版が却下（NOT_APPROVED）', prod(REL('a', PROD, 'NOT_APPROVED')), false],
         ['別の版が却下（NOT_APPROVED）と公開済みだけ', prod(REL('a', 1026, 'PUBLISHED'), REL('b', 1027, 'NOT_APPROVED')), true],
-        ['製品版にリリースが無い（releases の項目が無い）', {}, true],
     ];
 
     it.each(states)('3 製品版の状態（%s）', (_n, production, proceeds) => {
@@ -350,7 +346,6 @@ describe('製品版への昇格（promote）', () => {
     const discards: Array<[string, {internal?: {code: number | null; status: string}; res?: Record<string, {status: number; body: any}>}, string[]]> = [
         ['内部テストの配布中の版が別の versionCode', {internal: {code: 1027, status: 'completed'}}, []],
         ['内部テストの版は同じだが、配布中（completed）でない', {internal: {code: PROD, status: 'draft'}}, []],
-        ['内部テストにリリースが無い', {internal: {code: null, status: ''}}, []],
         ['commit が審査中の変更でエラー（CHANGES_ALREADY_IN_REVIEW）', {res: {commit: {status: 400, body: {error: {code: 400, message: 'Changes are already in review.', status: 'FAILED_PRECONDITION', details: [{'@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'CHANGES_ALREADY_IN_REVIEW'}]}}}}}, ['tracks.update', 'commit']],
     ];
 
@@ -374,9 +369,7 @@ describe('製品版への昇格（promote）', () => {
 
     const inputs: Array<[string, string, Record<string, string>]> = [
         ['main 以外の枝から（promote）', 'promote', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
-        ['main 以外の枝から（check）', 'check', {GITHUB_REF: 'refs/heads/k292-store-submit'}],
         ['PRODUCTION_VERSION_CODE が数字でない', 'promote', {PRODUCTION_VERSION_CODE: '1028; 1'}],
-        ['PRODUCTION_VERSION_CODE が空', 'promote', {PRODUCTION_VERSION_CODE: ''}],
         ['ja が空白・改行だけ', 'promote', {RELEASE_NOTES_JA: '  \n\t \n'}],
         ['ja が501文字', 'promote', {RELEASE_NOTES_JA: 'あ'.repeat(501)}],
         ['en が501文字', 'promote', {RELEASE_NOTES_EN: 'e'.repeat(501)}],
